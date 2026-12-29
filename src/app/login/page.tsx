@@ -10,9 +10,9 @@ import {
   EyeOff,
   Loader2,
   LogIn,
-  Store,
   UserPlus,
 } from "lucide-react";
+import { AppLogo } from "@/components/AppLogo";
 import { SIGNUP_POSITIONS } from "@/lib/constants";
 import type { SignupPosition } from "@/lib/types";
 
@@ -168,16 +168,8 @@ export default function LoginPage() {
           <div className="absolute -left-10 -bottom-16 w-56 h-56 rounded-full bg-teal-600/40" />
 
           <div className="relative z-10">
-            <div className="flex items-center gap-3 mb-8">
-              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center border border-white/20">
-                <Store className="w-6 h-6 text-white" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">DailySale</h1>
-                <p className="text-emerald-100 text-xs">
-                  ระบบเก็บยอดขายรายวันหลายสาขา
-                </p>
-              </div>
+            <div className="mb-8">
+              <AppLogo size="lg" variant="dark" />
             </div>
 
             <h2 className="text-2xl font-semibold leading-snug mb-4">

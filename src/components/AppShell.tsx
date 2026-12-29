@@ -11,10 +11,10 @@ import {
   LogOut,
   Menu,
   ShieldCheck,
-  Store,
   UserCircle2,
   X,
 } from "lucide-react";
+import { AppLogo } from "@/components/AppLogo";
 import type { UserProfile } from "@/lib/types";
 import { roleLabel } from "@/lib/constants";
 
@@ -82,18 +82,8 @@ export function AppShell({ user, isDemoMode, children }: AppShellProps) {
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-xs">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2.5 group">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm group-hover:bg-emerald-700 transition-colors">
-                <Store className="w-5 h-5" />
-              </div>
-              <div className="leading-tight">
-                <div className="font-bold text-slate-900 text-base tracking-tight">
-                  DailySale
-                </div>
-                <div className="text-[11px] text-slate-500 font-medium">
-                  เก็บยอดขายรายวัน
-                </div>
-              </div>
+            <Link href="/" className="shrink-0 hover:opacity-90 transition-opacity">
+              <AppLogo size="sm" variant="light" />
             </Link>
 
             <nav className="hidden md:flex items-center gap-1">

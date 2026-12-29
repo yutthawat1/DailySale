@@ -1,10 +1,25 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+export const viewport: Viewport = {
+  themeColor: "#059669",
+  width: "device-width",
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
-  title: "DailySale — ระบบเก็บยอดขายรายวันหลายสาขา",
+  applicationName: "DailySale",
+  title: {
+    default: "DailySale — ระบบเก็บยอดขายรายวัน",
+    template: "%s | DailySale",
+  },
   description:
-    "ระบบบันทึกยอดขายรายวัน แบ่งตามผลัด เช้า บ่าย ดึก และรวมทั้งวัน พร้อมกราฟเปรียบเทียบและมุมมอง Google Sheet",
+    "ระบบบันทึกยอดขายรายวันหลายสาขา แบ่งตามผลัด เช้า บ่าย ดึก และรวมทั้งวัน พร้อมกราฟเปรียบเทียบและมุมมอง Google Sheet",
+  appleWebApp: {
+    capable: true,
+    title: "DailySale",
+    statusBarStyle: "default",
+  },
 };
 
 export default function RootLayout({
