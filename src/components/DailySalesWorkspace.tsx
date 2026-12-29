@@ -825,13 +825,13 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
 
         <div className="overflow-x-auto">
           {tableViewMode === "all_branches" && user.role !== "user" ? (
-            <table className="w-full text-xs border-collapse sheet-grid">
+            <table className="w-full text-xs sheet-grid">
               <thead>
                 <tr className="bg-emerald-700 text-white">
-                  <th className="py-2.5 px-3 text-left font-semibold min-w-[160px] sticky left-0 bg-emerald-700 z-20">
+                  <th className="py-2.5 px-3 text-left font-semibold min-w-[130px] sm:min-w-[165px] sticky-col bg-emerald-700 whitespace-nowrap">
                     รายการสินค้า
                   </th>
-                  <th className="py-2.5 px-2 text-center font-semibold min-w-[85px]">
+                  <th className="py-2.5 px-2 text-center font-semibold min-w-[85px] bg-emerald-700 relative z-10 whitespace-nowrap">
                     หน่วย
                   </th>
                   {(data?.branches ?? []).map((branch) => {
@@ -844,7 +844,7 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
                     return (
                       <th
                         key={branch.branch_code}
-                        className="py-2.5 px-3 text-right font-semibold min-w-[125px]"
+                        className="py-2.5 px-3 text-right font-semibold min-w-[125px] bg-emerald-700 relative z-10 whitespace-nowrap"
                       >
                         <div>สาขา {branch.branch_code}</div>
                         <div className="text-[10px] font-normal text-emerald-100">
@@ -858,16 +858,16 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
               <tbody>
                 {(data?.rows ?? []).map((row) => (
                   <tr key={row.id} className="hover:bg-emerald-50/40">
-                    <td className="py-2 px-3 font-semibold text-slate-900 sticky left-0 bg-white">
+                    <td className="py-2 px-3 font-semibold text-slate-900 sticky-col bg-white whitespace-nowrap">
                       {row.name}
                     </td>
-                    <td className="py-2 px-2 text-center text-slate-500">
+                    <td className="py-2 px-2 text-center text-slate-500 whitespace-nowrap">
                       {formatRowUnit(row)}
                     </td>
                     {(data?.branches ?? []).map((branch) => (
                       <td
                         key={branch.branch_code}
-                        className="py-2 px-3 text-right tabular-nums text-slate-800"
+                        className="py-2 px-3 text-right tabular-nums text-slate-800 whitespace-nowrap"
                       >
                         {renderCellPair(
                           branch.branch_code,
@@ -881,20 +881,20 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
               </tbody>
             </table>
           ) : (
-            <table className="w-full text-xs border-collapse sheet-grid">
+            <table className="w-full text-xs sheet-grid">
               <thead>
                 <tr className="bg-emerald-700 text-white">
-                  <th className="py-2.5 px-3 text-left font-semibold min-w-[170px] sticky left-0 bg-emerald-700 z-20">
+                  <th className="py-2.5 px-3 text-left font-semibold min-w-[140px] sm:min-w-[170px] sticky-col bg-emerald-700 whitespace-nowrap">
                     รายการสินค้า (สาขา {selectedBranch})
                   </th>
-                  <th className="py-2.5 px-2 text-center font-semibold min-w-[90px]">
+                  <th className="py-2.5 px-2 text-center font-semibold min-w-[90px] bg-emerald-700 relative z-10 whitespace-nowrap">
                     หน่วย
                   </th>
                   {ALL_SHIFTS.map((s) => (
                     <th
                       key={s}
-                      className={`py-2.5 px-3 text-right font-semibold min-w-[125px] ${
-                        s === "total" ? "bg-emerald-800" : ""
+                      className={`py-2.5 px-3 text-right font-semibold min-w-[125px] relative z-10 whitespace-nowrap ${
+                        s === "total" ? "bg-emerald-800" : "bg-emerald-700"
                       }`}
                     >
                       {SHIFT_LABELS[s]}
@@ -906,16 +906,16 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
               <tbody>
                 {(data?.rows ?? []).map((row) => (
                   <tr key={row.id} className="hover:bg-emerald-50/40">
-                    <td className="py-2 px-3 font-semibold text-slate-900 sticky left-0 bg-white">
+                    <td className="py-2 px-3 font-semibold text-slate-900 sticky-col bg-white whitespace-nowrap">
                       {row.name}
                     </td>
-                    <td className="py-2 px-2 text-center text-slate-500">
+                    <td className="py-2 px-2 text-center text-slate-500 whitespace-nowrap">
                       {formatRowUnit(row)}
                     </td>
                     {ALL_SHIFTS.map((s) => (
                       <td
                         key={s}
-                        className={`py-2 px-3 text-right tabular-nums ${
+                        className={`py-2 px-3 text-right tabular-nums whitespace-nowrap ${
                           s === "total"
                             ? "font-bold text-emerald-900 bg-emerald-50/60"
                             : "text-slate-800"

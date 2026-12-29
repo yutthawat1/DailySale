@@ -8,11 +8,9 @@ import {
   CheckCircle2,
   ClipboardCopy,
   Download,
-  ExternalLink,
   FileSpreadsheet,
   Loader2,
   RefreshCw,
-  UploadCloud,
 } from "lucide-react";
 import {
   ALL_SHIFTS,
@@ -50,11 +48,9 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
   const [shiftFilter, setShiftFilter] = useState<ShiftType | "all">("total");
   const [data, setData] = useState<SheetPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<{
     type: "success" | "error" | "info";
     text: string;
-    url?: string;
   } | null>(null);
 
   const loadSheet = useCallback(async (targetDate: string) => {
@@ -174,33 +170,6 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
     }
   }
 
-  async function handleSyncGoogleSheet() {
-    if (!data) return;
-    setSyncing(true);
-    setNotice(null);
-    try {
-      const res = await fetch("/api/sheet/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: data.date }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setNotice({ type: "info", text: json.error ?? "ยังไม่พร้อมซิงค์อัตโนมัติ" });
-        return;
-      }
-      setNotice({
-        type: "success",
-        text: `ซิงค์ข้อมูลวันที่ ${data.date} ไปยัง Google Sheets สำเร็จแล้ว`,
-        url: json.spreadsheetUrl,
-      });
-    } catch {
-      setNotice({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
-    } finally {
-      setSyncing(false);
-    }
-  }
-
   const shiftsToRender: ShiftType[] =
     shiftFilter === "all" ? ALL_SHIFTS : [shiftFilter];
 
@@ -279,20 +248,6 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
               <Download className="w-3.5 h-3.5" />
               ดาวน์โหลด Excel (.xlsx)
             </button>
-
-            <button
-              type="button"
-              onClick={handleSyncGoogleSheet}
-              disabled={!data || syncing}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50"
-            >
-              {syncing ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <UploadCloud className="w-3.5 h-3.5" />
-              )}
-              ซิงค์ Google Sheets
-            </button>
           </div>
         </div>
 
@@ -357,17 +312,6 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
           )}
           <div className="flex-1">
             <span>{notice.text}</span>
-            {notice.url && (
-              <a
-                href={notice.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="ml-2 inline-flex items-center gap-1 font-semibold underline"
-              >
-                เปิด Google Sheet
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
           </div>
         </div>
       )}
@@ -395,27 +339,34 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
                 </div>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs border-collapse sheet-grid bg-white">
+                <table className="w-full text-xs sheet-grid bg-white">
                   <thead>
                     {/* Column letter header (Google Sheets A, B, C...) */}
                     <tr className="bg-slate-100 text-slate-500 text-[11px] font-mono">
-                      <th className="py-1 px-2 w-10 text-center bg-slate-200/70"></th>
-                      <th className="py-1 px-3 text-center">A</th>
-                      <th className="py-1 px-2 text-center">B</th>
+                      <th className="hidden sm:table-cell py-1 px-2 w-10 min-w-[40px] text-center bg-slate-200 relative z-10"></th>
+                      <th className="py-1 px-3 text-center sticky-col bg-slate-100 whitespace-nowrap">
+                        A
+                      </th>
+                      <th className="py-1 px-2 text-center bg-slate-100 relative z-10 whitespace-nowrap">
+                        B
+                      </th>
                       {(data?.branches ?? []).map((_, i) => (
-                        <th key={i} className="py-1 px-3 text-center">
+                        <th
+                          key={i}
+                          className="py-1 px-3 text-center bg-slate-100 relative z-10 whitespace-nowrap"
+                        >
                           {columnLetter(i + 2)}
                         </th>
                       ))}
                     </tr>
                     <tr className="bg-emerald-700 text-white">
-                      <th className="py-2 px-2 text-center bg-slate-200 text-slate-600 font-mono">
+                      <th className="hidden sm:table-cell py-2 px-2 w-10 min-w-[40px] text-center bg-slate-200 text-slate-600 font-mono relative z-10">
                         1
                       </th>
-                      <th className="py-2 px-3 text-left font-semibold min-w-[210px]">
+                      <th className="py-2 px-3 text-left font-semibold min-w-[135px] sm:min-w-[200px] sticky-col bg-emerald-700 whitespace-nowrap">
                         รายการสินค้า
                       </th>
-                      <th className="py-2 px-2 text-center font-semibold min-w-[80px]">
+                      <th className="py-2 px-2 text-center font-semibold min-w-[85px] bg-emerald-700 relative z-10 whitespace-nowrap">
                         หน่วย
                       </th>
                       {(data?.branches ?? []).map((b) => {
@@ -426,7 +377,7 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
                         return (
                           <th
                             key={b.branch_code}
-                            className="py-2 px-3 text-right font-semibold min-w-[125px]"
+                            className="py-2 px-3 text-right font-semibold min-w-[125px] bg-emerald-700 relative z-10 whitespace-nowrap"
                           >
                             <div>สาขา {b.branch_code}</div>
                             <div className="text-[10px] font-normal text-emerald-100">
@@ -442,13 +393,17 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
                       <tr
                         key={row.id}
                         className={`hover:bg-sky-50/60 ${
-                          row.is_fixed ? "bg-white" : "bg-amber-50/30"
+                          row.is_fixed ? "bg-white" : "bg-amber-50"
                         }`}
                       >
-                        <td className="py-1.5 px-2 text-center bg-slate-100 text-slate-500 font-mono text-[11px]">
+                        <td className="hidden sm:table-cell py-1.5 px-2 text-center bg-slate-100 text-slate-500 font-mono text-[11px]">
                           {rowIdx + 2}
                         </td>
-                        <td className="py-1.5 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                        <td
+                          className={`py-1.5 px-3 font-semibold text-slate-900 whitespace-nowrap sticky-col ${
+                            row.is_fixed ? "bg-white" : "bg-amber-50"
+                          }`}
+                        >
                           {row.name}
                         </td>
                         <td className="py-1.5 px-2 text-center text-slate-500 whitespace-nowrap">

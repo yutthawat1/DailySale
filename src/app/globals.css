@@ -17,16 +17,36 @@ body {
   font-family: "Noto Sans Thai", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-/* Crisp Google Sheets-style grid helper */
-.sheet-grid th,
-.sheet-grid td {
-  border: 1px solid #cbd5e1;
+/* Crisp Google Sheets-style grid helper (mobile-safe sticky columns) */
+.sheet-grid {
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
-.sheet-grid thead th {
+.sheet-grid th,
+.sheet-grid td {
+  border-right: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.sheet-grid tr > th:first-child,
+.sheet-grid tr > td:first-child {
+  border-left: 1px solid #cbd5e1;
+}
+
+.sheet-grid thead tr:first-child > th {
+  border-top: 1px solid #cbd5e1;
+}
+
+.sheet-grid .sticky-col {
   position: sticky;
-  top: 0;
-  z-index: 10;
+  left: 0;
+  z-index: 20;
+  box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.14);
+}
+
+.sheet-grid thead th.sticky-col {
+  z-index: 30;
 }
 
 .tabular-nums {
