@@ -1,0 +1,99 @@
+import type {
+  Branch,
+  ChartsPayload,
+  DailySalesPayload,
+  EditableShiftType,
+  EntryInput,
+  ProductRow,
+  SheetPayload,
+  ShiftSubmission,
+  ShiftType,
+  UserPosition,
+  UserProfile,
+  UserRole,
+} from "../types";
+
+export class AppError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = "AppError";
+    this.status = status;
+  }
+}
+
+export interface CreateUserInput {
+  full_name: string;
+  email: string;
+  password: string;
+  position: UserPosition;
+  role: UserRole;
+  branch_code: string | null;
+}
+
+export interface UpdateUserInput {
+  full_name?: string;
+  email?: string;
+  password?: string;
+  position?: UserPosition;
+  role?: UserRole;
+  branch_code?: string | null;
+  is_banned?: boolean;
+}
+
+export interface ChartsQuery {
+  date: string;
+  days: number;
+  rowId: string;
+  shift: ShiftType;
+  shiftMetricRowId: string;
+  viewer: UserProfile;
+}
+
+export interface DataRepository {
+  // Auth / Users
+  findUserByEmail(email: string): Promise<UserProfile | null>;
+  findUserById(id: string): Promise<UserProfile | null>;
+  verifyPassword(email: string, password: string): Promise<UserProfile | null>;
+  hasAnyFC(): Promise<boolean>;
+  listUsers(): Promise<UserProfile[]>;
+  createUser(input: CreateUserInput): Promise<UserProfile>;
+  updateUser(id: string, input: UpdateUserInput): Promise<UserProfile>;
+  deleteUser(id: string): Promise<void>;
+
+  // Branches
+  listBranches(): Promise<Branch[]>;
+  ensureBranch(branchCode: string, branchName?: string): Promise<Branch>;
+  deleteBranch(branchCode: string): Promise<void>;
+
+  // Product Rows
+  getActiveRowsForDate(date: string): Promise<ProductRow[]>;
+  createCustomRow(input: {
+    name: string;
+    sale_date: string;
+    carry_over: boolean;
+    created_by: string;
+  }): Promise<ProductRow>;
+  deleteCustomRowForDate(rowId: string, saleDate: string): Promise<void>;
+
+  // Daily Sales & Submissions
+  getDailySales(date: string, viewer: UserProfile, branchFilter?: string | null): Promise<DailySalesPayload>;
+  submitShift(input: {
+    sale_date: string;
+    branch_code: string;
+    shift: EditableShiftType;
+    entries: EntryInput[];
+    user: UserProfile;
+  }): Promise<{ submission: ShiftSubmission; totalSubmission: ShiftSubmission | null }>;
+  updateShift(input: {
+    sale_date: string;
+    branch_code: string;
+    shift: EditableShiftType;
+    entries: EntryInput[];
+    user: UserProfile;
+  }): Promise<{ submission: ShiftSubmission; totalSubmission: ShiftSubmission | null }>;
+
+  // Charts & Sheet
+  getChartsData(query: ChartsQuery): Promise<ChartsPayload>;
+  getSheetData(date: string, viewer: UserProfile): Promise<SheetPayload>;
+}

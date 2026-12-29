@@ -1,0 +1,1013 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle2,
+  Edit3,
+  Info,
+  Loader2,
+  Lock,
+  Moon,
+  Plus,
+  Save,
+  Sun,
+  Sunset,
+  Table2,
+  Trash2,
+  X,
+} from "lucide-react";
+import {
+  ALL_SHIFTS,
+  EDITABLE_SHIFTS,
+  SHIFT_LABELS,
+  formatThaiDateFull,
+  getBangkokToday,
+  parseNullableNumber,
+} from "@/lib/constants";
+import { formatRowUnit, formatShiftRowCell } from "@/lib/table-format";
+import type {
+  DailySalesPayload,
+  EditableShiftType,
+  ProductRow,
+  SalesEntry,
+  ShiftSubmission,
+  ShiftType,
+  UserProfile,
+} from "@/lib/types";
+
+interface DailySalesWorkspaceProps {
+  user: UserProfile;
+}
+
+type DraftValues = Record<string, { val1: string; val2: string }>;
+
+const SHIFT_ICONS: Record<EditableShiftType, React.ReactNode> = {
+  morning: <Sun className="w-4 h-4" />,
+  afternoon: <Sunset className="w-4 h-4" />,
+  night: <Moon className="w-4 h-4" />,
+};
+
+export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
+  const [date, setDate] = useState<string>(() => getBangkokToday());
+  const [selectedBranch, setSelectedBranch] = useState<string>(
+    user.branch_code ?? ""
+  );
+  const [selectedShift, setSelectedShift] =
+    useState<EditableShiftType>("morning");
+  const [tableViewMode, setTableViewMode] = useState<
+    "branch_shifts" | "all_branches"
+  >(user.role === "user" ? "branch_shifts" : "all_branches");
+  const [tableShiftFilter, setTableShiftFilter] = useState<ShiftType>("total");
+
+  const [data, setData] = useState<DailySalesPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState<DraftValues>({});
+  const [banner, setBanner] = useState<{
+    type: "success" | "error" | "info";
+    text: string;
+  } | null>(null);
+
+  // Add custom row modal
+  const [showAddRow, setShowAddRow] = useState(false);
+  const [newRowName, setNewRowName] = useState("");
+  const [newRowCarryOver, setNewRowCarryOver] = useState(true);
+  const [addingRow, setAddingRow] = useState(false);
+
+  const loadDailyData = useCallback(
+    async (targetDate: string) => {
+      setLoading(true);
+      try {
+        const res = await fetch(
+          `/api/sales/daily?date=${encodeURIComponent(targetDate)}`,
+          { cache: "no-store" }
+        );
+        const json = await res.json();
+        if (!res.ok) {
+          setBanner({ type: "error", text: json.error ?? "โหลดข้อมูลไม่สำเร็จ" });
+          return;
+        }
+        const payload = json as DailySalesPayload;
+        setData(payload);
+
+        setSelectedBranch((prev) => {
+          if (user.role === "user") return user.branch_code ?? "";
+          if (prev && payload.branches.some((b) => b.branch_code === prev)) {
+            return prev;
+          }
+          return payload.branches[0]?.branch_code ?? user.branch_code ?? "";
+        });
+      } catch {
+        setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user.branch_code, user.role]
+  );
+
+  useEffect(() => {
+    loadDailyData(date);
+  }, [date, loadDailyData]);
+
+  // Fast lookups
+  const submissionMap = useMemo(() => {
+    const map = new Map<string, ShiftSubmission>();
+    if (!data) return map;
+    for (const s of data.submissions) {
+      map.set(`${s.branch_code}:${s.shift}`, s);
+    }
+    return map;
+  }, [data]);
+
+  const entryMap = useMemo(() => {
+    const map = new Map<string, SalesEntry>();
+    if (!data) return map;
+    for (const e of data.entries) {
+      map.set(`${e.branch_code}:${e.shift}:${e.row_id}`, e);
+    }
+    return map;
+  }, [data]);
+
+  const currentSubmission = useMemo(
+    () => submissionMap.get(`${selectedBranch}:${selectedShift}`) ?? null,
+    [submissionMap, selectedBranch, selectedShift]
+  );
+
+  const isLocked = Boolean(currentSubmission) && !isEditing;
+
+  // Sync draft whenever date / branch / shift / data changes
+  useEffect(() => {
+    if (!data) return;
+    const nextDraft: DraftValues = {};
+    for (const row of data.rows) {
+      const e = entryMap.get(`${selectedBranch}:${selectedShift}:${row.id}`);
+      nextDraft[row.id] = {
+        val1: e?.val1 !== null && e?.val1 !== undefined ? String(e.val1) : "",
+        val2: e?.val2 !== null && e?.val2 !== undefined ? String(e.val2) : "",
+      };
+    }
+    setDraft(nextDraft);
+    setIsEditing(false);
+  }, [data, selectedBranch, selectedShift, entryMap]);
+
+  function handleDraftChange(
+    rowId: string,
+    field: "val1" | "val2",
+    value: string
+  ) {
+    setDraft((prev) => ({
+      ...prev,
+      [rowId]: {
+        val1: prev[rowId]?.val1 ?? "",
+        val2: prev[rowId]?.val2 ?? "",
+        [field]: value,
+      },
+    }));
+  }
+
+  async function handleSaveShift(isUpdateMode: boolean) {
+    if (!data || !selectedBranch) return;
+    setSaving(true);
+    setBanner(null);
+
+    try {
+      const entries = data.rows.map((row) => ({
+        row_id: row.id,
+        val1: parseNullableNumber(draft[row.id]?.val1 ?? ""),
+        val2:
+          row.value_count === 2
+            ? parseNullableNumber(draft[row.id]?.val2 ?? "")
+            : null,
+      }));
+
+      const res = await fetch(
+        isUpdateMode ? "/api/sales/update" : "/api/sales/submit",
+        {
+          method: isUpdateMode ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sale_date: date,
+            branch_code: selectedBranch,
+            shift: selectedShift,
+            entries,
+          }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "error", text: json.error ?? "บันทึกข้อมูลไม่สำเร็จ" });
+        return;
+      }
+
+      const extraMsg = json.totalSubmission
+        ? " และคำนวณยอดรวมทั้งวัน (SUM) อัตโนมัติแล้ว"
+        : "";
+      setBanner({
+        type: "success",
+        text: isUpdateMode
+          ? `แก้ไขข้อมูลสาขา ${selectedBranch} ผลัด${SHIFT_LABELS[selectedShift]} เรียบร้อยแล้ว${extraMsg}`
+          : `บันทึกยอดขายสาขา ${selectedBranch} ผลัด${SHIFT_LABELS[selectedShift]} เรียบร้อยแล้ว${extraMsg}`,
+      });
+      setIsEditing(false);
+      await loadDailyData(date);
+    } catch {
+      setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAddCustomRow(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newRowName.trim()) return;
+    setAddingRow(true);
+    setBanner(null);
+    try {
+      const res = await fetch("/api/rows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newRowName.trim(),
+          sale_date: date,
+          carry_over: newRowCarryOver,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "error", text: json.error ?? "เพิ่มแถวไม่สำเร็จ" });
+        return;
+      }
+      setNewRowName("");
+      setNewRowCarryOver(true);
+      setShowAddRow(false);
+      setBanner({
+        type: "success",
+        text: `เพิ่มสินค้า "${json.row.name}" แล้ว (ทุกสาขาสามารถกรอกข้อมูลแยกของตนเองได้)`,
+      });
+      await loadDailyData(date);
+    } catch {
+      setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
+    } finally {
+      setAddingRow(false);
+    }
+  }
+
+  async function handleDeleteRow(row: ProductRow) {
+    const confirmed = window.confirm(
+      `ต้องการลบแถว "${row.name}" ออกจากวันที่ ${date} ใช่หรือไม่?\n\nหมายเหตุ: ข้อมูลของวันก่อนหน้าจะไม่หาย`
+    );
+    if (!confirmed) return;
+
+    setBanner(null);
+    try {
+      const res = await fetch(
+        `/api/rows/${encodeURIComponent(row.id)}?date=${encodeURIComponent(date)}`,
+        { method: "DELETE" }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "error", text: json.error ?? "ลบแถวไม่สำเร็จ" });
+        return;
+      }
+      setBanner({
+        type: "info",
+        text: `ลบแถว "${row.name}" จากวันที่ ${date} แล้ว (ข้อมูลวันก่อนหน้ายังอยู่ครบ)`,
+      });
+      await loadDailyData(date);
+    } catch {
+      setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
+    }
+  }
+
+  const submissionSet = useMemo(() => {
+    const set = new Set<string>();
+    if (!data) return set;
+    for (const s of data.submissions) {
+      set.add(`${s.branch_code}:${s.shift}`);
+    }
+    return set;
+  }, [data]);
+
+  function renderCellPair(
+    branchCode: string,
+    shift: ShiftType,
+    row: ProductRow
+  ): string {
+    return formatShiftRowCell(entryMap, submissionSet, branchCode, shift, row);
+  }
+
+  const fixedRows = data?.rows.filter((r) => r.is_fixed) ?? [];
+  const customRows = data?.rows.filter((r) => !r.is_fixed) ?? [];
+
+  const totalAutoReady = submissionMap.has(`${selectedBranch}:total`);
+
+  return (
+    <div className="space-y-6">
+      {/* Header Controls */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">
+              บันทึกยอดขายรายวัน
+            </h1>
+            <p className="text-sm text-slate-500 mt-0.5">
+              {formatThaiDateFull(date)}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Date Picker */}
+            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+              <Calendar className="w-4 h-4 text-slate-500" />
+              <label className="text-xs font-medium text-slate-600">วันที่</label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => {
+                  if (e.target.value) setDate(e.target.value);
+                }}
+                className="bg-transparent text-sm font-semibold text-slate-900 focus:outline-none"
+              />
+            </div>
+
+            {/* Branch selector */}
+            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+              <label className="text-xs font-medium text-slate-600">สาขา</label>
+              {user.role === "user" ? (
+                <span className="text-sm font-semibold text-emerald-700">
+                  {user.branch_code ?? "ไม่ได้ระบุ"}
+                </span>
+              ) : (
+                <select
+                  value={selectedBranch}
+                  onChange={(e) => setSelectedBranch(e.target.value)}
+                  className="bg-transparent text-sm font-semibold text-slate-900 focus:outline-none cursor-pointer"
+                >
+                  {(data?.branches ?? []).map((b) => (
+                    <option key={b.branch_code} value={b.branch_code}>
+                      {b.branch_code} — {b.branch_name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {/* Add custom product row button */}
+            <button
+              type="button"
+              onClick={() => setShowAddRow(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              เพิ่มแถวสินค้า
+            </button>
+          </div>
+        </div>
+
+        {/* Shift selector pills */}
+        <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+          <span className="text-xs font-semibold text-slate-500 mr-1">
+            เลือกผลัด:
+          </span>
+          {EDITABLE_SHIFTS.map((shift) => {
+            const sub = submissionMap.get(`${selectedBranch}:${shift}`);
+            const active = selectedShift === shift;
+            return (
+              <button
+                key={shift}
+                type="button"
+                onClick={() => {
+                  setSelectedShift(shift);
+                  setBanner(null);
+                }}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all cursor-pointer ${
+                  active
+                    ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                {SHIFT_ICONS[shift]}
+                <span>ผลัด{SHIFT_LABELS[shift]}</span>
+                {sub ? (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-emerald-100 text-emerald-700"
+                    }`}
+                  >
+                    ✓ บันทึกแล้ว
+                  </span>
+                ) : (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
+                      active
+                        ? "bg-amber-300/30 text-amber-50"
+                        : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    ยังไม่บันทึก
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          {totalAutoReady && (
+            <span className="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-full">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              คำนวณ &ldquo;รวมทั้งวัน&rdquo; (SUM) แล้ว
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Feedback Banner */}
+      {banner && (
+        <div
+          className={`flex items-start gap-2.5 px-4 py-3 rounded-xl border text-sm ${
+            banner.type === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : banner.type === "error"
+                ? "bg-rose-50 border-rose-200 text-rose-800"
+                : "bg-sky-50 border-sky-200 text-sky-800"
+          }`}
+        >
+          {banner.type === "success" ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+          ) : banner.type === "error" ? (
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          ) : (
+            <Info className="w-4 h-4 shrink-0 mt-0.5" />
+          )}
+          <span className="flex-1">{banner.text}</span>
+          <button
+            type="button"
+            onClick={() => setBanner(null)}
+            className="opacity-60 hover:opacity-100 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Entry Form Card */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              กรอกข้อมูลสาขา {selectedBranch || "—"} · ผลัด{SHIFT_LABELS[selectedShift]}
+              {currentSubmission && !isEditing && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                  <Lock className="w-3 h-3" />
+                  บันทึกแล้ว (ไม่สามารถบันทึกซ้ำได้)
+                </span>
+              )}
+              {isEditing && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                  <Edit3 className="w-3 h-3" />
+                  โหมดแก้ไข
+                </span>
+              )}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              ช่องว่างจะถูกบันทึกเป็นค่า NULL (ไม่กรอก) หากต้องการบันทึกเป็นศูนย์กรุณาพิมพ์เลข 0
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {currentSubmission && !isEditing && (
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer"
+              >
+                <Edit3 className="w-4 h-4" />
+                แก้ไขข้อมูล
+              </button>
+            )}
+            {currentSubmission && isEditing && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditing(false);
+                  if (data) {
+                    const next: DraftValues = {};
+                    for (const r of data.rows) {
+                      const e = entryMap.get(
+                        `${selectedBranch}:${selectedShift}:${r.id}`
+                      );
+                      next[r.id] = {
+                        val1:
+                          e?.val1 !== null && e?.val1 !== undefined
+                            ? String(e.val1)
+                            : "",
+                        val2:
+                          e?.val2 !== null && e?.val2 !== undefined
+                            ? String(e.val2)
+                            : "",
+                      };
+                    }
+                    setDraft(next);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-sm font-medium cursor-pointer"
+              >
+                ยกเลิกการแก้ไข
+              </button>
+            )}
+          </div>
+        </div>
+
+        {selectedShift === "night" && !currentSubmission && (
+          <div className="mx-5 mt-4 flex items-center gap-2 bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-xl px-3.5 py-2.5 text-xs font-medium">
+            <Moon className="w-4 h-4 shrink-0" />
+            <span>
+              เมื่อกดบันทึกผลัด <strong>ดึก</strong> ระบบจะคำนวณผลรวม (SUM) ของผลัด{" "}
+              <strong>เช้า + บ่าย + ดึก</strong> เป็นแถว{" "}
+              <strong>รวมทั้งวัน</strong> ให้โดยอัตโนมัติ
+            </span>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="py-16 flex items-center justify-center gap-2 text-slate-500 text-sm">
+            <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+            กำลังโหลดข้อมูลยอดขาย...
+          </div>
+        ) : (
+          <div className="overflow-x-auto p-5">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-600 text-xs uppercase">
+                  <th className="py-2.5 px-3 text-left font-semibold w-10">#</th>
+                  <th className="py-2.5 px-3 text-left font-semibold">รายการสินค้า</th>
+                  <th className="py-2.5 px-3 text-left font-semibold w-56">
+                    ค่าที่ 1
+                  </th>
+                  <th className="py-2.5 px-3 text-left font-semibold w-56">
+                    ค่าที่ 2 (ถ้ามี)
+                  </th>
+                  <th className="py-2.5 px-3 text-center font-semibold w-24">
+                    สถานะแถว
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {fixedRows.map((row, idx) => (
+                  <tr
+                    key={row.id}
+                    className="hover:bg-slate-50/80 transition-colors"
+                  >
+                    <td className="py-2.5 px-3 text-slate-400 tabular-nums text-xs">
+                      {idx + 1}
+                    </td>
+                    <td className="py-2.5 px-3 font-semibold text-slate-900">
+                      {row.name}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="relative flex items-center">
+                        <input
+                          type="number"
+                          step="any"
+                          disabled={isLocked}
+                          placeholder="NULL (ไม่กรอก)"
+                          value={draft[row.id]?.val1 ?? ""}
+                          onChange={(e) =>
+                            handleDraftChange(row.id, "val1", e.target.value)
+                          }
+                          className="w-full px-3 py-1.5 pr-14 rounded-lg border border-slate-300 text-sm tabular-nums text-right focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-600"
+                        />
+                        <span className="absolute right-3 text-xs text-slate-500 pointer-events-none">
+                          {row.unit1}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      {row.value_count === 2 ? (
+                        <div className="relative flex items-center">
+                          <input
+                            type="number"
+                            step="any"
+                            disabled={isLocked}
+                            placeholder="NULL (ไม่กรอก)"
+                            value={draft[row.id]?.val2 ?? ""}
+                            onChange={(e) =>
+                              handleDraftChange(row.id, "val2", e.target.value)
+                            }
+                            className="w-full px-3 py-1.5 pr-14 rounded-lg border border-slate-300 text-sm tabular-nums text-right focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-600"
+                          />
+                          <span className="absolute right-3 text-xs text-slate-500 pointer-events-none">
+                            {row.unit2}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-300 px-2">—</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <span
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full"
+                        title="แถวมาตรฐานไม่สามารถลบได้"
+                      >
+                        <Lock className="w-3 h-3" />
+                        คงที่
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+
+                {customRows.length > 0 && (
+                  <tr className="bg-emerald-50/50">
+                    <td
+                      colSpan={5}
+                      className="py-1.5 px-3 text-xs font-semibold text-emerald-800"
+                    >
+                      รายการสินค้าเพิ่มเติม (เพิ่ม/ลบได้ · ใช้ร่วมกันทุกสาขา · หน่วย: ชุด)
+                    </td>
+                  </tr>
+                )}
+
+                {customRows.map((row, idx) => (
+                  <tr
+                    key={row.id}
+                    className="hover:bg-emerald-50/30 transition-colors"
+                  >
+                    <td className="py-2.5 px-3 text-slate-400 tabular-nums text-xs">
+                      {fixedRows.length + idx + 1}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="font-semibold text-slate-900">
+                        {row.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {row.carry_over ? "เก็บไว้สำหรับวันถัดไป" : "เฉพาะวันนี้เท่านั้น"}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="relative flex items-center">
+                        <input
+                          type="number"
+                          step="any"
+                          disabled={isLocked}
+                          placeholder="NULL (ไม่กรอก)"
+                          value={draft[row.id]?.val1 ?? ""}
+                          onChange={(e) =>
+                            handleDraftChange(row.id, "val1", e.target.value)
+                          }
+                          className="w-full px-3 py-1.5 pr-12 rounded-lg border border-slate-300 text-sm tabular-nums text-right focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-600"
+                        />
+                        <span className="absolute right-3 text-xs text-slate-500 pointer-events-none">
+                          ชุด
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <span className="text-xs text-slate-300 px-2">—</span>
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRow(row)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                        title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        ลบ
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {currentSubmission && (
+              <div className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  บันทึกโดย:{" "}
+                  <strong className="text-slate-700">
+                    {currentSubmission.submitted_by_name ?? "ผู้ใช้งาน"}
+                  </strong>{" "}
+                  เมื่อ{" "}
+                  {new Date(currentSubmission.submitted_at).toLocaleString("th-TH")}
+                </span>
+                {currentSubmission.updated_by && (
+                  <span>
+                    แก้ไขล่าสุดโดย:{" "}
+                    <strong className="text-slate-700">
+                      {currentSubmission.updated_by_name ?? "ผู้ใช้งาน"}
+                    </strong>{" "}
+                    เมื่อ{" "}
+                    {new Date(currentSubmission.updated_at).toLocaleString("th-TH")}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Dedicated bottom Save footer bar (separated from top Edit button) */}
+        {!loading && (
+          <div className="px-5 py-4 border-t border-slate-200 bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-slate-600">
+              {currentSubmission && !isEditing
+                ? 'บันทึกผลัดนี้แล้ว หากต้องการแก้ไขให้กดปุ่ม "แก้ไขข้อมูล" ด้านบน'
+                : currentSubmission && isEditing
+                  ? 'กำลังอยู่ในโหมดแก้ไขข้อมูล กรุณากดปุ่ม "บันทึกการแก้ไข" ด้านขวาเพื่อยืนยัน'
+                  : "ตรวจสอบตัวเลขให้ครบถ้วนแล้วกดปุ่มบันทึกด้านขวามือ"}
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              {!currentSubmission && (
+                <button
+                  type="button"
+                  disabled={saving || loading || !selectedBranch}
+                  onClick={() => handleSaveShift(false)}
+                  className="flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {saving ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  บันทึกยอดขายผลัด{SHIFT_LABELS[selectedShift]}
+                </button>
+              )}
+              {currentSubmission && isEditing && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSaveShift(true)}
+                  className="flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {saving ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  บันทึกการแก้ไข
+                </button>
+              )}
+              {currentSubmission && !isEditing && (
+                <button
+                  type="button"
+                  disabled
+                  className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-200 text-slate-500 text-sm font-semibold cursor-not-allowed"
+                >
+                  <Lock className="w-4 h-4" />
+                  บันทึกแล้ว (ไม่สามารถบันทึกซ้ำได้)
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Daily Summary Table (Shown after loading / saving) */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <Table2 className="w-5 h-5 text-emerald-600" />
+              ตารางยอดขายประจำวันที่ {date}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              คอลัมน์เรียงตามเลขสาขาจากน้อยไปมาก · ค่า &ldquo;—&rdquo; หมายถึง NULL (ยังไม่กรอก)
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {user.role !== "user" && (
+              <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs">
+                <button
+                  type="button"
+                  onClick={() => setTableViewMode("all_branches")}
+                  className={`px-3 py-1.5 rounded-md font-semibold cursor-pointer ${
+                    tableViewMode === "all_branches"
+                      ? "bg-white text-emerald-700 shadow-xs"
+                      : "text-slate-600"
+                  }`}
+                >
+                  เปรียบเทียบทุกสาขา
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTableViewMode("branch_shifts")}
+                  className={`px-3 py-1.5 rounded-md font-semibold cursor-pointer ${
+                    tableViewMode === "branch_shifts"
+                      ? "bg-white text-emerald-700 shadow-xs"
+                      : "text-slate-600"
+                  }`}
+                >
+                  4 ผลัดสาขา {selectedBranch}
+                </button>
+              </div>
+            )}
+
+            {tableViewMode === "all_branches" && user.role !== "user" && (
+              <select
+                value={tableShiftFilter}
+                onChange={(e) => setTableShiftFilter(e.target.value as ShiftType)}
+                className="text-xs font-semibold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none cursor-pointer"
+              >
+                {ALL_SHIFTS.map((s) => (
+                  <option key={s} value={s}>
+                    ผลัด: {SHIFT_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          {tableViewMode === "all_branches" && user.role !== "user" ? (
+            <table className="w-full text-xs border-collapse sheet-grid">
+              <thead>
+                <tr className="bg-emerald-700 text-white">
+                  <th className="py-2.5 px-3 text-left font-semibold min-w-[160px] sticky left-0 bg-emerald-700 z-20">
+                    รายการสินค้า
+                  </th>
+                  <th className="py-2.5 px-2 text-center font-semibold min-w-[85px]">
+                    หน่วย
+                  </th>
+                  {(data?.branches ?? []).map((branch) => {
+                    const isSubmitted =
+                      submissionMap.has(
+                        `${branch.branch_code}:${tableShiftFilter}`
+                      ) ||
+                      (tableShiftFilter === "total" &&
+                        submissionMap.has(`${branch.branch_code}:night`));
+                    return (
+                      <th
+                        key={branch.branch_code}
+                        className="py-2.5 px-3 text-right font-semibold min-w-[125px]"
+                      >
+                        <div>สาขา {branch.branch_code}</div>
+                        <div className="text-[10px] font-normal text-emerald-100">
+                          {isSubmitted ? "✓ บันทึกแล้ว" : "ยังไม่ครบ/ว่าง"}
+                        </div>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {(data?.rows ?? []).map((row) => (
+                  <tr key={row.id} className="hover:bg-emerald-50/40">
+                    <td className="py-2 px-3 font-semibold text-slate-900 sticky left-0 bg-white">
+                      {row.name}
+                    </td>
+                    <td className="py-2 px-2 text-center text-slate-500">
+                      {formatRowUnit(row)}
+                    </td>
+                    {(data?.branches ?? []).map((branch) => (
+                      <td
+                        key={branch.branch_code}
+                        className="py-2 px-3 text-right tabular-nums text-slate-800"
+                      >
+                        {renderCellPair(
+                          branch.branch_code,
+                          tableShiftFilter,
+                          row
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full text-xs border-collapse sheet-grid">
+              <thead>
+                <tr className="bg-emerald-700 text-white">
+                  <th className="py-2.5 px-3 text-left font-semibold min-w-[170px] sticky left-0 bg-emerald-700 z-20">
+                    รายการสินค้า (สาขา {selectedBranch})
+                  </th>
+                  <th className="py-2.5 px-2 text-center font-semibold min-w-[90px]">
+                    หน่วย
+                  </th>
+                  {ALL_SHIFTS.map((s) => (
+                    <th
+                      key={s}
+                      className={`py-2.5 px-3 text-right font-semibold min-w-[125px] ${
+                        s === "total" ? "bg-emerald-800" : ""
+                      }`}
+                    >
+                      {SHIFT_LABELS[s]}
+                      {s === "total" ? " (SUM)" : ""}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(data?.rows ?? []).map((row) => (
+                  <tr key={row.id} className="hover:bg-emerald-50/40">
+                    <td className="py-2 px-3 font-semibold text-slate-900 sticky left-0 bg-white">
+                      {row.name}
+                    </td>
+                    <td className="py-2 px-2 text-center text-slate-500">
+                      {formatRowUnit(row)}
+                    </td>
+                    {ALL_SHIFTS.map((s) => (
+                      <td
+                        key={s}
+                        className={`py-2 px-3 text-right tabular-nums ${
+                          s === "total"
+                            ? "font-bold text-emerald-900 bg-emerald-50/60"
+                            : "text-slate-800"
+                        }`}
+                      >
+                        {renderCellPair(selectedBranch, s, row)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      {/* Add Custom Row Modal */}
+      {showAddRow && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                เพิ่มแถวสินค้าใหม่
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAddRow(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAddCustomRow} className="p-5 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  ชื่อสินค้า <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newRowName}
+                  onChange={(e) => setNewRowName(e.target.value)}
+                  placeholder="เช่น ชุดเบเกอรี่ปีใหม่, โปรโมชั่นเครื่องดื่ม"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <p className="text-xs text-slate-500 mt-1">
+                  หน่วยบันทึกจะถูกกำหนดเป็น <strong>(ชุด)</strong>
+                </p>
+              </div>
+
+              <label className="flex items-start gap-3 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newRowCarryOver}
+                  onChange={(e) => setNewRowCarryOver(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-emerald-600 rounded"
+                />
+                <div className="text-sm">
+                  <div className="font-semibold text-emerald-900">
+                    เก็บไว้สำหรับวันถัดไป
+                  </div>
+                  <div className="text-xs text-emerald-700 mt-0.5">
+                    แถวนี้จะแสดงอัตโนมัติในวันถัดไปจนกว่าจะมีคนลบออก (การลบในวันปัจจุบันจะไม่กระทบวันก่อนหน้า)
+                  </div>
+                </div>
+              </label>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-600">
+                แถวที่เพิ่มจะแสดงให้ผู้ใช้งานสาขาอื่นเห็นและกรอกข้อมูลได้ทันที โดยแยกยอดขายเป็นของแต่ละสาขา
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddRow(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingRow}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {addingRow && <Loader2 className="w-4 h-4 animate-spin" />}
+                  เพิ่มแถวสินค้า
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
