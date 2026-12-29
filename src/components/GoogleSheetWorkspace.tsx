@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import * as XLSX from "xlsx";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Calendar,
@@ -19,6 +18,7 @@ import {
   formatThaiDateShort,
   getBangkokToday,
 } from "@/lib/constants";
+import { getClientCache, setClientCache } from "@/lib/client-cache";
 import {
   buildDailyBranchTableMatrix,
   formatRowUnit,
@@ -28,6 +28,7 @@ import type { SalesEntry, SheetPayload, ShiftType, UserProfile } from "@/lib/typ
 
 interface GoogleSheetWorkspaceProps {
   user: UserProfile;
+  initialData?: SheetPayload;
 }
 
 function columnLetter(index: number): string {
@@ -40,21 +41,37 @@ function columnLetter(index: number): string {
   return result;
 }
 
-export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
-  const today = useMemo(() => getBangkokToday(), []);
+export function GoogleSheetWorkspace({
+  user,
+  initialData,
+}: GoogleSheetWorkspaceProps) {
+  const today = useMemo(
+    () => initialData?.date ?? getBangkokToday(),
+    [initialData?.date]
+  );
   const minDate = user.role === "fc" ? addDays(today, -29) : undefined;
 
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(initialData?.date ?? today);
   const [shiftFilter, setShiftFilter] = useState<ShiftType | "all">("total");
-  const [data, setData] = useState<SheetPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<SheetPayload | null>(initialData ?? null);
+  const [loading, setLoading] = useState(!initialData);
   const [notice, setNotice] = useState<{
     type: "success" | "error" | "info";
     text: string;
   } | null>(null);
+  const skipInitialFetch = useRef(Boolean(initialData));
 
-  const loadSheet = useCallback(async (targetDate: string) => {
-    setLoading(true);
+  const loadSheet = useCallback(async (targetDate: string, forceRefresh = false) => {
+    const cacheKey = `sheet:${targetDate}`;
+    if (!forceRefresh) {
+      const cached = getClientCache<SheetPayload>(cacheKey, 30_000);
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+    }
     setNotice(null);
     try {
       const res = await fetch(
@@ -66,7 +83,9 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
         setNotice({ type: "error", text: json.error ?? "โหลดข้อมูลตารางไม่สำเร็จ" });
         return;
       }
-      setData(json as SheetPayload);
+      const payload = json as SheetPayload;
+      setClientCache(cacheKey, payload);
+      setData(payload);
     } catch {
       setNotice({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
     } finally {
@@ -75,6 +94,30 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
   }, []);
 
   useEffect(() => {
+    if (initialData) {
+      setClientCache(`sheet:${initialData.date}`, initialData);
+    }
+    const yesterday = addDays(today, -1);
+    const cacheKey = `sheet:${yesterday}`;
+    if (getClientCache<SheetPayload>(cacheKey, 30_000)) return;
+    const timer = window.setTimeout(() => {
+      fetch(`/api/sheet?date=${encodeURIComponent(yesterday)}`, {
+        cache: "no-store",
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload) => {
+          if (payload) setClientCache(cacheKey, payload as SheetPayload);
+        })
+        .catch(() => {});
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [initialData, today]);
+
+  useEffect(() => {
+    if (skipInitialFetch.current) {
+      skipInitialFetch.current = false;
+      return;
+    }
     loadSheet(date);
   }, [date, loadSheet]);
 
@@ -107,8 +150,9 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
     );
   }
 
-  function handleExportExcel() {
+  async function handleExportExcel() {
     if (!data) return;
+    const XLSX = await import("xlsx");
     const wb = XLSX.utils.book_new();
     for (const shift of ALL_SHIFTS) {
       const matrix = buildExportMatrix(shift);
@@ -212,7 +256,7 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
 
             <button
               type="button"
-              onClick={() => loadSheet(date)}
+              onClick={() => loadSheet(date, true)}
               className="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer"
               title="รีเฟรช"
             >
@@ -329,13 +373,23 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
               key={activeShift}
               className="bg-white rounded-2xl border border-slate-300 shadow-xs overflow-hidden"
             >
-              <div className="bg-[#f8fafc] border-b border-slate-300 px-4 py-2.5 flex items-center justify-between">
+              <div className="bg-[#f8fafc] border-b border-slate-300 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm font-bold text-slate-800">
                   วันที่ {data?.date} — ผลัด: {SHIFT_LABELS[activeShift]}
                   {activeShift === "total" ? " (SUM รวมทั้งวัน)" : ""}
                 </div>
-                <div className="text-[11px] text-slate-500 font-mono">
-                  {data?.branches.length ?? 0} สาขา · {data?.rows.length ?? 0} รายการสินค้า
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-sm bg-white border border-slate-300 inline-block" />
+                    แถวมาตรฐาน
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-sm bg-amber-50 border border-amber-300 inline-block" />
+                    แถวเพิ่มเติม (แก้ไข/ลบได้)
+                  </span>
+                  <span className="text-slate-400 font-mono">
+                    {data?.branches.length ?? 0} สาขา · {data?.rows.length ?? 0} รายการสินค้า
+                  </span>
                 </div>
               </div>
               <div className="overflow-x-auto">
@@ -392,9 +446,11 @@ export function GoogleSheetWorkspace({ user }: GoogleSheetWorkspaceProps) {
                     {(data?.rows ?? []).map((row, rowIdx) => (
                       <tr
                         key={row.id}
-                        className={`hover:bg-sky-50/60 ${
-                          row.is_fixed ? "bg-white" : "bg-amber-50"
-                        }`}
+                        className={
+                          row.is_fixed
+                            ? "bg-white hover:bg-sky-50/60"
+                            : "bg-amber-50 hover:bg-amber-100/60"
+                        }
                       >
                         <td className="hidden sm:table-cell py-1.5 px-2 text-center bg-slate-100 text-slate-500 font-mono text-[11px]">
                           {rowIdx + 2}

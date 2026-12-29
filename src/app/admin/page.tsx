@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/db";
+import { getRepo, isSupabaseConfigured } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 import { AdminWorkspace } from "@/components/AdminWorkspace";
 
@@ -36,9 +36,19 @@ export default async function AdminPage() {
     );
   }
 
+  const repo = getRepo();
+  const [initialUsers, initialBranches] = await Promise.all([
+    repo.listUsers(),
+    repo.listBranches(),
+  ]);
+
   return (
     <AppShell user={user} isDemoMode={!isSupabaseConfigured()}>
-      <AdminWorkspace currentAdmin={user} />
+      <AdminWorkspace
+        currentAdmin={user}
+        initialUsers={initialUsers}
+        initialBranches={initialBranches}
+      />
     </AppShell>
   );
 }

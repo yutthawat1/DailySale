@@ -3,6 +3,12 @@ import path from "node:path";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import {
+  invalidateBranchCaches,
+  invalidateRowCaches,
+  invalidateSalesDataCaches,
+  invalidateUserCaches,
+} from "../cache";
+import {
   DEFAULT_BRANCHES,
   FIXED_ROW_IDS,
   FIXED_ROWS,
@@ -459,20 +465,33 @@ function buildSeedDatabase(): LocalDatabase {
   };
 }
 
+let cachedDb: LocalDatabase | null = null;
+let cachedMtimeMs = 0;
+
 function readDb(): LocalDatabase {
   if (!fs.existsSync(DB_FILE)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const seed = buildSeedDatabase();
     fs.writeFileSync(DB_FILE, JSON.stringify(seed, null, 2), "utf-8");
+    cachedDb = seed;
+    cachedMtimeMs = fs.statSync(DB_FILE).mtimeMs;
     return seed;
+  }
+  const stat = fs.statSync(DB_FILE);
+  if (cachedDb && stat.mtimeMs === cachedMtimeMs) {
+    return cachedDb;
   }
   const raw = fs.readFileSync(DB_FILE, "utf-8");
   const parsed = JSON.parse(raw) as LocalDatabase;
   if (parsed.version !== 2) {
     const seed = buildSeedDatabase();
     fs.writeFileSync(DB_FILE, JSON.stringify(seed, null, 2), "utf-8");
+    cachedDb = seed;
+    cachedMtimeMs = fs.statSync(DB_FILE).mtimeMs;
     return seed;
   }
+  cachedDb = parsed;
+  cachedMtimeMs = stat.mtimeMs;
   return parsed;
 }
 
@@ -481,6 +500,8 @@ function writeDb(db: LocalDatabase): void {
   const tmpFile = `${DB_FILE}.${process.pid}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), "utf-8");
   fs.renameSync(tmpFile, DB_FILE);
+  cachedDb = db;
+  cachedMtimeMs = fs.statSync(DB_FILE).mtimeMs;
 }
 
 function getActiveRowsFromDb(db: LocalDatabase, date: string): ProductRow[] {
@@ -683,6 +704,7 @@ export const localRepo: DataRepository = {
     };
     db.users.push(user);
     writeDb(db);
+    invalidateUserCaches(user.id);
     return stripPassword(user);
   },
 
@@ -724,6 +746,7 @@ export const localRepo: DataRepository = {
     }
     existing.updated_at = new Date().toISOString();
     writeDb(db);
+    invalidateUserCaches(id);
     return stripPassword(existing);
   },
 
@@ -733,6 +756,7 @@ export const localRepo: DataRepository = {
     db.users = db.users.filter((u) => u.id !== id);
     if (db.users.length === before) throw new AppError("ไม่พบผู้ใช้งานนี้", 404);
     writeDb(db);
+    invalidateUserCaches(id);
   },
 
   async listBranches(): Promise<Branch[]> {
@@ -761,6 +785,7 @@ export const localRepo: DataRepository = {
     };
     db.branches.push(branch);
     writeDb(db);
+    invalidateBranchCaches();
     return branch;
   },
 
@@ -783,6 +808,7 @@ export const localRepo: DataRepository = {
     }
     db.branches = db.branches.filter((b) => b.branch_code !== code);
     writeDb(db);
+    invalidateBranchCaches();
   },
 
   async getActiveRowsForDate(date: string): Promise<ProductRow[]> {
@@ -827,6 +853,7 @@ export const localRepo: DataRepository = {
       sort_order: row.sort_order,
     });
     writeDb(db);
+    invalidateRowCaches();
     return row;
   },
 
@@ -864,6 +891,7 @@ export const localRepo: DataRepository = {
     }
 
     writeDb(db);
+    invalidateRowCaches();
   },
 
   async getDailySales(
@@ -993,6 +1021,7 @@ export const localRepo: DataRepository = {
     }
 
     writeDb(db);
+    invalidateSalesDataCaches(input.sale_date);
     return {
       submission: attachUserNames(db, [submission])[0],
       totalSubmission: totalSubmission
@@ -1060,6 +1089,7 @@ export const localRepo: DataRepository = {
     );
 
     writeDb(db);
+    invalidateSalesDataCaches(input.sale_date);
     return {
       submission: attachUserNames(db, [submission])[0],
       totalSubmission: totalSubmission
@@ -1270,6 +1300,7 @@ export const localRepo: DataRepository = {
       dailyTotalsForDate,
       dailyTrend,
       productComparison,
+      dateEntries: entriesInWindow.filter((e) => e.sale_date === safeEndDate),
     };
   },
 

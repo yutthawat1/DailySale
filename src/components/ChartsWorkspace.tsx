@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -27,8 +27,10 @@ import {
   addDays,
   formatThaiDateFull,
   getBangkokToday,
+  sumNullable,
 } from "@/lib/constants";
-import type { ChartsPayload, ShiftType, UserProfile } from "@/lib/types";
+import { getClientCache, setClientCache } from "@/lib/client-cache";
+import type { ChartsPayload, SalesEntry, ShiftType, UserProfile } from "@/lib/types";
 
 const BRANCH_COLORS = [
   "#059669",
@@ -43,62 +45,112 @@ const BRANCH_COLORS = [
 
 interface ChartsWorkspaceProps {
   user: UserProfile;
+  initialData?: ChartsPayload;
 }
 
-export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
-  const today = useMemo(() => getBangkokToday(), []);
+export function ChartsWorkspace({ user, initialData }: ChartsWorkspaceProps) {
+  const today = useMemo(() => initialData?.endDate ?? getBangkokToday(), [initialData?.endDate]);
   const maxDays = user.role === "user" ? 7 : user.role === "fc" ? 30 : null;
   const minDate = maxDays ? addDays(today, -(maxDays - 1)) : undefined;
 
-  const [date, setDate] = useState(today);
-  const [days, setDays] = useState<number>(user.role === "user" ? 7 : 30);
-  const [selectedRowId, setSelectedRowId] = useState("fixed_sales");
-  const [selectedShift, setSelectedShift] = useState<ShiftType>("total");
+  const [date, setDate] = useState(initialData?.date ?? today);
+  const [days, setDays] = useState<number>(
+    initialData?.effectiveDays ?? (user.role === "user" ? 7 : 30)
+  );
+  const [selectedRowId, setSelectedRowId] = useState(
+    initialData?.selectedRow.id ?? "fixed_sales"
+  );
+  const [selectedShift, setSelectedShift] = useState<ShiftType>(
+    initialData?.selectedShift ?? "total"
+  );
   const [dailyChartType, setDailyChartType] = useState<"line" | "bar">("line");
   const [productMetricField, setProductMetricField] = useState<"val1" | "val2">(
     "val1"
   );
 
-  const [data, setData] = useState<ChartsPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<ChartsPayload | null>(initialData ?? null);
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
+  const skipInitialFetch = useRef(Boolean(initialData));
 
-  const loadCharts = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const qs = new URLSearchParams({
-        date,
-        days: String(days),
-        rowId: selectedRowId,
-        shift: selectedShift,
-        shiftMetricRowId: "fixed_sales",
-      });
-      const res = await fetch(`/api/charts?${qs.toString()}`, {
-        cache: "no-store",
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setError(json.error ?? "โหลดข้อมูลกราฟไม่สำเร็จ");
-        return;
+  const loadCharts = useCallback(
+    async (targetDate: string, targetDays: number) => {
+      const cacheKey = `charts:${user.role}:${targetDate}:${targetDays}`;
+      const cached = getClientCache<ChartsPayload>(cacheKey, 30_000);
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+      } else {
+        setLoading(true);
       }
-      setData(json as ChartsPayload);
-    } catch {
-      setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
-    } finally {
-      setLoading(false);
+      setError(null);
+      try {
+        const qs = new URLSearchParams({
+          date: targetDate,
+          days: String(targetDays),
+          rowId: "fixed_sales",
+          shift: "total",
+          shiftMetricRowId: "fixed_sales",
+        });
+        const res = await fetch(`/api/charts?${qs.toString()}`, {
+          cache: "no-store",
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          setError(json.error ?? "โหลดข้อมูลกราฟไม่สำเร็จ");
+          return;
+        }
+        const payload = json as ChartsPayload;
+        setClientCache(cacheKey, payload);
+        setData(payload);
+      } catch {
+        setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user.role]
+  );
+
+  useEffect(() => {
+    if (initialData) {
+      setClientCache(
+        `charts:${user.role}:${initialData.date}:${initialData.effectiveDays}`,
+        initialData
+      );
     }
-  }, [date, days, selectedRowId, selectedShift]);
+  }, [initialData, user.role]);
 
   useEffect(() => {
-    loadCharts();
-  }, [loadCharts]);
+    if (skipInitialFetch.current) {
+      skipInitialFetch.current = false;
+      return;
+    }
+    loadCharts(date, days);
+  }, [date, days, loadCharts]);
+
+  const activeRow = useMemo(() => {
+    if (!data) return null;
+    return (
+      data.availableRows.find((r) => r.id === selectedRowId) ??
+      data.selectedRow
+    );
+  }, [data, selectedRowId]);
 
   useEffect(() => {
-    if (data && data.selectedRow.value_count === 1) {
+    if (activeRow && activeRow.value_count === 1) {
       setProductMetricField("val1");
     }
-  }, [data]);
+  }, [activeRow]);
+
+  const dateEntryMap = useMemo(() => {
+    const map = new Map<string, SalesEntry>();
+    if (!data?.dateEntries) return map;
+    for (const e of data.dateEntries) {
+      map.set(`${e.branch_code}:${e.shift}:${e.row_id}`, e);
+    }
+    return map;
+  }, [data?.dateEntries]);
 
   const trendChartData = useMemo(() => {
     if (!data) return [];
@@ -119,25 +171,50 @@ export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
     }));
   }, [data]);
 
+  // Computed instantaneously on the client from dateEntries (zero network requests!)
   const productChartData = useMemo(() => {
-    if (!data) return [];
-    return data.productComparison.map((p) => ({
-      branch: `สาขา ${p.branch_code}`,
-      value:
-        productMetricField === "val2" && data.selectedRow.value_count === 2
-          ? p.val2 ?? 0
-          : p.val1 ?? 0,
-      unit:
-        productMetricField === "val2" && data.selectedRow.value_count === 2
-          ? data.selectedRow.unit2 ?? ""
-          : data.selectedRow.unit1,
-    }));
-  }, [data, productMetricField]);
+    if (!data || !activeRow) return [];
+    const useVal2 = productMetricField === "val2" && activeRow.value_count === 2;
+    const unit = useVal2 ? activeRow.unit2 ?? "" : activeRow.unit1;
+
+    if (!data.dateEntries) {
+      return data.productComparison.map((p) => ({
+        branch: `สาขา ${p.branch_code}`,
+        value: useVal2 ? p.val2 ?? 0 : p.val1 ?? 0,
+        unit,
+      }));
+    }
+
+    return data.branches.map((branch) => {
+      if (selectedShift === "total") {
+        const t = dateEntryMap.get(`${branch.branch_code}:total:${activeRow.id}`);
+        const m = dateEntryMap.get(`${branch.branch_code}:morning:${activeRow.id}`);
+        const a = dateEntryMap.get(`${branch.branch_code}:afternoon:${activeRow.id}`);
+        const n = dateEntryMap.get(`${branch.branch_code}:night:${activeRow.id}`);
+        const raw = useVal2
+          ? t?.val2 ?? sumNullable([m?.val2, a?.val2, n?.val2])
+          : t?.val1 ?? sumNullable([m?.val1, a?.val1, n?.val1]);
+        return {
+          branch: `สาขา ${branch.branch_code}`,
+          value: raw ?? 0,
+          unit,
+        };
+      }
+      const entry = dateEntryMap.get(
+        `${branch.branch_code}:${selectedShift}:${activeRow.id}`
+      );
+      return {
+        branch: `สาขา ${branch.branch_code}`,
+        value: (useVal2 ? entry?.val2 : entry?.val1) ?? 0,
+        unit,
+      };
+    });
+  }, [data, activeRow, selectedShift, productMetricField, dateEntryMap]);
 
   const activeUnit =
-    data && productMetricField === "val2" && data.selectedRow.value_count === 2
-      ? data.selectedRow.unit2 ?? ""
-      : data?.selectedRow.unit1 ?? "บาท";
+    activeRow && productMetricField === "val2" && activeRow.value_count === 2
+      ? activeRow.unit2 ?? ""
+      : activeRow?.unit1 ?? "บาท";
 
   return (
     <div className="space-y-6">
@@ -262,9 +339,9 @@ export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
                       }}
                     />
                     <Legend wrapperStyle={{ fontSize: "12px" }} />
-                    <Bar dataKey="เช้า" fill="#f59e0b" radius={[6, 6, 0, 0]} />
-                    <Bar dataKey="บ่าย" fill="#0ea5e9" radius={[6, 6, 0, 0]} />
-                    <Bar dataKey="ดึก" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="เช้า" fill="#f59e0b" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                    <Bar dataKey="บ่าย" fill="#0ea5e9" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                    <Bar dataKey="ดึก" fill="#4f46e5" radius={[6, 6, 0, 0]} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -349,6 +426,7 @@ export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
                           strokeWidth={2.5}
                           dot={{ r: 3 }}
                           connectNulls
+                          isAnimationActive={false}
                         />
                       ))}
                     </LineChart>
@@ -389,6 +467,7 @@ export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
                           name={`สาขา ${b.branch_code}`}
                           fill={BRANCH_COLORS[idx % BRANCH_COLORS.length]}
                           radius={[4, 4, 0, 0]}
+                          isAnimationActive={false}
                         />
                       ))}
                     </BarChart>
@@ -404,7 +483,7 @@ export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
               <div>
                 <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                   <PackageSearch className="w-5 h-5 text-violet-600" />
-                  กราฟที่ 3: เปรียบเทียบยอดสินค้ารายตัว ({data?.selectedRow.name})
+                  กราฟที่ 3: เปรียบเทียบยอดสินค้ารายตัว ({activeRow?.name})
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   ประจำวันที่ {date} · ผลัด {SHIFT_LABELS[selectedShift]} · หน่วย:{" "}
@@ -437,7 +516,7 @@ export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
                   ))}
                 </select>
 
-                {data?.selectedRow.value_count === 2 && (
+                {activeRow?.value_count === 2 && (
                   <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-semibold">
                     <button
                       type="button"
@@ -448,7 +527,7 @@ export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
                           : "text-slate-600"
                       }`}
                     >
-                      {data.selectedRow.unit1}
+                      {activeRow.unit1}
                     </button>
                     <button
                       type="button"
@@ -459,7 +538,7 @@ export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
                           : "text-slate-600"
                       }`}
                     >
-                      {data.selectedRow.unit2}
+                      {activeRow.unit2}
                     </button>
                   </div>
                 )}
@@ -486,7 +565,7 @@ export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
                   <Tooltip
                     formatter={(value: number) => [
                       `${value.toLocaleString("th-TH")} ${activeUnit}`,
-                      data?.selectedRow.name ?? "",
+                      activeRow?.name ?? "",
                     ]}
                     contentStyle={{
                       borderRadius: "12px",
@@ -496,10 +575,11 @@ export function ChartsWorkspace({ user }: ChartsWorkspaceProps) {
                   />
                   <Bar
                     dataKey="value"
-                    name={`${data?.selectedRow.name ?? ""} (${activeUnit})`}
+                    name={`${activeRow?.name ?? ""} (${activeUnit})`}
                     fill="#7c3aed"
                     radius={[8, 8, 0, 0]}
                     maxBarSize={72}
+                    isAnimationActive={false}
                   />
                 </BarChart>
               </ResponsiveContainer>

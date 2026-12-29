@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { AppLogo } from "@/components/AppLogo";
 import { SIGNUP_POSITIONS } from "@/lib/constants";
-import type { SignupPosition } from "@/lib/types";
+import type { Branch, SignupPosition } from "@/lib/types";
 
 const DEMO_ACCOUNTS = [
   {
@@ -52,6 +52,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [fcExists, setFcExists] = useState(false);
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [loadingMeta, setLoadingMeta] = useState(true);
 
   // Shared form fields
@@ -80,6 +81,9 @@ export default function LoginPage() {
         }
         setIsDemoMode(Boolean(data.isDemoMode));
         setFcExists(Boolean(data.fcExists));
+        if (Array.isArray(data.branches)) {
+          setBranches(data.branches as Branch[]);
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -368,14 +372,34 @@ export default function LoginPage() {
                       <span className="text-slate-400 font-normal">(ไม่บังคับสำหรับ FC)</span>
                     )}
                   </label>
-                  <input
-                    type="text"
-                    required={position !== "FC"}
-                    value={branchCode}
-                    onChange={(e) => setBranchCode(e.target.value)}
-                    placeholder="เช่น 5400, 14613"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                  />
+                  {branches.length > 0 ? (
+                    <select
+                      required={position !== "FC"}
+                      value={branchCode}
+                      onChange={(e) => setBranchCode(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 cursor-pointer"
+                    >
+                      <option value="">
+                        {position === "FC"
+                          ? "-- ไม่บังคับสำหรับ FC --"
+                          : "-- เลือกเลขสาขา --"}
+                      </option>
+                      {branches.map((b) => (
+                        <option key={b.branch_code} value={b.branch_code}>
+                          {b.branch_code} — {b.branch_name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      required={position !== "FC"}
+                      value={branchCode}
+                      onChange={(e) => setBranchCode(e.target.value)}
+                      placeholder="เช่น 5400, 14613"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                    />
+                  )}
                 </div>
               </>
             )}

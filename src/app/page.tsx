@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/db";
+import { getBangkokToday } from "@/lib/constants";
+import { getRepo, isSupabaseConfigured } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 import { DailySalesWorkspace } from "@/components/DailySalesWorkspace";
 
@@ -12,9 +13,16 @@ export default async function HomePage() {
     redirect("/login");
   }
 
+  const today = getBangkokToday();
+  const initialData = await getRepo().getDailySales(today, user);
+
   return (
     <AppShell user={user} isDemoMode={!isSupabaseConfigured()}>
-      <DailySalesWorkspace user={user} />
+      <DailySalesWorkspace
+        user={user}
+        initialDate={today}
+        initialData={initialData}
+      />
     </AppShell>
   );
 }

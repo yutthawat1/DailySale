@@ -133,6 +133,7 @@ export interface ChartsPayload {
   dailyTotalsForDate: ProductComparisonPoint[];
   dailyTrend: DailyTrendPoint[];
   productComparison: ProductComparisonPoint[];
+  dateEntries?: SalesEntry[];
 }
 
 export interface SheetPayload {

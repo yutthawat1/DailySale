@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/db";
+import { getBangkokToday } from "@/lib/constants";
+import { getRepo, isSupabaseConfigured } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 import { GoogleSheetWorkspace } from "@/components/GoogleSheetWorkspace";
 
@@ -36,9 +37,12 @@ export default async function SheetPage() {
     );
   }
 
+  const today = getBangkokToday();
+  const initialData = await getRepo().getSheetData(today, user);
+
   return (
     <AppShell user={user} isDemoMode={!isSupabaseConfigured()}>
-      <GoogleSheetWorkspace user={user} />
+      <GoogleSheetWorkspace user={user} initialData={initialData} />
     </AppShell>
   );
 }

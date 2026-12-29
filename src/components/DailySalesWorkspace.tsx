@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Calendar,
@@ -26,6 +26,11 @@ import {
   getBangkokToday,
   parseNullableNumber,
 } from "@/lib/constants";
+import {
+  getClientCache,
+  invalidateClientCache,
+  setClientCache,
+} from "@/lib/client-cache";
 import { formatRowUnit, formatShiftRowCell } from "@/lib/table-format";
 import type {
   DailySalesPayload,
@@ -39,7 +44,254 @@ import type {
 
 interface DailySalesWorkspaceProps {
   user: UserProfile;
+  initialDate?: string;
+  initialData?: DailySalesPayload;
 }
+
+interface DailySummaryTableProps {
+  date: string;
+  userRole: UserProfile["role"];
+  data: DailySalesPayload | null;
+  selectedBranch: string;
+  tableViewMode: "branch_shifts" | "all_branches";
+  setTableViewMode: (mode: "branch_shifts" | "all_branches") => void;
+  tableShiftFilter: ShiftType;
+  setTableShiftFilter: (shift: ShiftType) => void;
+  submissionMap: Map<string, ShiftSubmission>;
+  submissionSet: Set<string>;
+  entryMap: Map<string, SalesEntry>;
+}
+
+const DailySummaryTable = React.memo(function DailySummaryTable({
+  date,
+  userRole,
+  data,
+  selectedBranch,
+  tableViewMode,
+  setTableViewMode,
+  tableShiftFilter,
+  setTableShiftFilter,
+  submissionMap,
+  submissionSet,
+  entryMap,
+}: DailySummaryTableProps) {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <Table2 className="w-5 h-5 text-emerald-600" />
+            ตารางยอดขายประจำวันที่ {date}
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            คอลัมน์เรียงตามเลขสาขาจากน้อยไปมาก · ค่า &ldquo;—&rdquo; หมายถึง NULL (ยังไม่กรอก)
+          </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-sm bg-white border border-slate-300 inline-block" />
+              แถวมาตรฐาน (ลบไม่ได้)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-sm bg-amber-50 border border-amber-300 inline-block" />
+              แถวเพิ่มเติม (แก้ไข/ลบแถวได้)
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {userRole !== "user" && (
+            <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs">
+              <button
+                type="button"
+                onClick={() => setTableViewMode("all_branches")}
+                className={`px-3 py-1.5 rounded-md font-semibold cursor-pointer ${
+                  tableViewMode === "all_branches"
+                    ? "bg-white text-emerald-700 shadow-xs"
+                    : "text-slate-600"
+                }`}
+              >
+                เปรียบเทียบทุกสาขา
+              </button>
+              <button
+                type="button"
+                onClick={() => setTableViewMode("branch_shifts")}
+                className={`px-3 py-1.5 rounded-md font-semibold cursor-pointer ${
+                  tableViewMode === "branch_shifts"
+                    ? "bg-white text-emerald-700 shadow-xs"
+                    : "text-slate-600"
+                }`}
+              >
+                4 ผลัดสาขา {selectedBranch}
+              </button>
+            </div>
+          )}
+
+          {tableViewMode === "all_branches" && userRole !== "user" && (
+            <select
+              value={tableShiftFilter}
+              onChange={(e) => setTableShiftFilter(e.target.value as ShiftType)}
+              className="text-xs font-semibold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none cursor-pointer"
+            >
+              {ALL_SHIFTS.map((s) => (
+                <option key={s} value={s}>
+                  ผลัด: {SHIFT_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      <div className="overflow-x-auto">
+        {tableViewMode === "all_branches" && userRole !== "user" ? (
+          <table className="w-full text-xs sheet-grid">
+            <thead>
+              <tr className="bg-emerald-700 text-white">
+                <th className="py-2.5 px-3 text-left font-semibold min-w-[130px] sm:min-w-[165px] sticky-col bg-emerald-700 whitespace-nowrap">
+                  รายการสินค้า
+                </th>
+                <th className="py-2.5 px-2 text-center font-semibold min-w-[85px] bg-emerald-700 relative z-10 whitespace-nowrap">
+                  หน่วย
+                </th>
+                {(data?.branches ?? []).map((branch) => {
+                  const isSubmitted =
+                    submissionMap.has(
+                      `${branch.branch_code}:${tableShiftFilter}`
+                    ) ||
+                    (tableShiftFilter === "total" &&
+                      submissionMap.has(`${branch.branch_code}:night`));
+                  return (
+                    <th
+                      key={branch.branch_code}
+                      className="py-2.5 px-3 text-right font-semibold min-w-[125px] bg-emerald-700 relative z-10 whitespace-nowrap"
+                    >
+                      <div>สาขา {branch.branch_code}</div>
+                      <div className="text-[10px] font-normal text-emerald-100">
+                        {isSubmitted ? "✓ บันทึกแล้ว" : "ยังไม่ครบ/ว่าง"}
+                      </div>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {(data?.rows ?? []).map((row) => (
+                <tr
+                  key={row.id}
+                  className={
+                    row.is_fixed
+                      ? "bg-white hover:bg-emerald-50/40"
+                      : "bg-amber-50 hover:bg-amber-100/60"
+                  }
+                >
+                  <td
+                    className={`py-2 px-3 font-semibold text-slate-900 sticky-col whitespace-nowrap ${
+                      row.is_fixed ? "bg-white" : "bg-amber-50"
+                    }`}
+                  >
+                    {row.name}
+                  </td>
+                  <td
+                    className={`py-2 px-2 text-center whitespace-nowrap ${
+                      row.is_fixed ? "text-slate-500" : "text-amber-900/80"
+                    }`}
+                  >
+                    {formatRowUnit(row)}
+                  </td>
+                  {(data?.branches ?? []).map((branch) => (
+                    <td
+                      key={branch.branch_code}
+                      className="py-2 px-3 text-right tabular-nums text-slate-800 whitespace-nowrap"
+                    >
+                      {formatShiftRowCell(
+                        entryMap,
+                        submissionSet,
+                        branch.branch_code,
+                        tableShiftFilter,
+                        row
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table className="w-full text-xs sheet-grid">
+            <thead>
+              <tr className="bg-emerald-700 text-white">
+                <th className="py-2.5 px-3 text-left font-semibold min-w-[140px] sm:min-w-[170px] sticky-col bg-emerald-700 whitespace-nowrap">
+                  รายการสินค้า (สาขา {selectedBranch})
+                </th>
+                <th className="py-2.5 px-2 text-center font-semibold min-w-[90px] bg-emerald-700 relative z-10 whitespace-nowrap">
+                  หน่วย
+                </th>
+                {ALL_SHIFTS.map((s) => (
+                  <th
+                    key={s}
+                    className={`py-2.5 px-3 text-right font-semibold min-w-[125px] relative z-10 whitespace-nowrap ${
+                      s === "total" ? "bg-emerald-800" : "bg-emerald-700"
+                    }`}
+                  >
+                    {SHIFT_LABELS[s]}
+                    {s === "total" ? " (SUM)" : ""}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(data?.rows ?? []).map((row) => (
+                <tr
+                  key={row.id}
+                  className={
+                    row.is_fixed
+                      ? "bg-white hover:bg-emerald-50/40"
+                      : "bg-amber-50 hover:bg-amber-100/60"
+                  }
+                >
+                  <td
+                    className={`py-2 px-3 font-semibold text-slate-900 sticky-col whitespace-nowrap ${
+                      row.is_fixed ? "bg-white" : "bg-amber-50"
+                    }`}
+                  >
+                    {row.name}
+                  </td>
+                  <td
+                    className={`py-2 px-2 text-center whitespace-nowrap ${
+                      row.is_fixed ? "text-slate-500" : "text-amber-900/80"
+                    }`}
+                  >
+                    {formatRowUnit(row)}
+                  </td>
+                  {ALL_SHIFTS.map((s) => (
+                    <td
+                      key={s}
+                      className={`py-2 px-3 text-right tabular-nums whitespace-nowrap ${
+                        s === "total"
+                          ? row.is_fixed
+                            ? "font-bold text-emerald-900 bg-emerald-50/60"
+                            : "font-bold text-emerald-950 bg-amber-100/70"
+                          : "text-slate-800"
+                      }`}
+                    >
+                      {formatShiftRowCell(
+                        entryMap,
+                        submissionSet,
+                        selectedBranch,
+                        s,
+                        row
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+});
 
 type DraftValues = Record<string, { val1: string; val2: string }>;
 
@@ -49,11 +301,18 @@ const SHIFT_ICONS: Record<EditableShiftType, React.ReactNode> = {
   night: <Moon className="w-4 h-4" />,
 };
 
-export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
-  const [date, setDate] = useState<string>(() => getBangkokToday());
-  const [selectedBranch, setSelectedBranch] = useState<string>(
-    user.branch_code ?? ""
+export function DailySalesWorkspace({
+  user,
+  initialDate,
+  initialData,
+}: DailySalesWorkspaceProps) {
+  const [date, setDate] = useState<string>(
+    () => initialDate ?? initialData?.date ?? getBangkokToday()
   );
+  const [selectedBranch, setSelectedBranch] = useState<string>(() => {
+    if (user.role === "user") return user.branch_code ?? "";
+    return initialData?.branches[0]?.branch_code ?? user.branch_code ?? "";
+  });
   const [selectedShift, setSelectedShift] =
     useState<EditableShiftType>("morning");
   const [tableViewMode, setTableViewMode] = useState<
@@ -61,8 +320,8 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
   >(user.role === "user" ? "branch_shifts" : "all_branches");
   const [tableShiftFilter, setTableShiftFilter] = useState<ShiftType>("total");
 
-  const [data, setData] = useState<DailySalesPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DailySalesPayload | null>(initialData ?? null);
+  const [loading, setLoading] = useState(!initialData);
   const [saving, setSaving] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<DraftValues>({});
@@ -70,6 +329,7 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
     type: "success" | "error" | "info";
     text: string;
   } | null>(null);
+  const skipInitialFetch = useRef(Boolean(initialData));
 
   // Add custom row modal
   const [showAddRow, setShowAddRow] = useState(false);
@@ -78,8 +338,24 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
   const [addingRow, setAddingRow] = useState(false);
 
   const loadDailyData = useCallback(
-    async (targetDate: string) => {
-      setLoading(true);
+    async (targetDate: string, forceRefresh = false) => {
+      const cacheKey = `daily:${user.id}:${targetDate}`;
+      if (!forceRefresh) {
+        const cached = getClientCache<DailySalesPayload>(cacheKey, 30_000);
+        if (cached) {
+          setData(cached);
+          setLoading(false);
+          setSelectedBranch((prev) => {
+            if (user.role === "user") return user.branch_code ?? "";
+            if (prev && cached.branches.some((b) => b.branch_code === prev)) {
+              return prev;
+            }
+            return cached.branches[0]?.branch_code ?? user.branch_code ?? "";
+          });
+        } else {
+          setLoading(true);
+        }
+      }
       try {
         const res = await fetch(
           `/api/sales/daily?date=${encodeURIComponent(targetDate)}`,
@@ -91,6 +367,7 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
           return;
         }
         const payload = json as DailySalesPayload;
+        setClientCache(cacheKey, payload);
         setData(payload);
 
         setSelectedBranch((prev) => {
@@ -106,10 +383,20 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
         setLoading(false);
       }
     },
-    [user.branch_code, user.role]
+    [user.branch_code, user.id, user.role]
   );
 
   useEffect(() => {
+    if (initialData) {
+      setClientCache(`daily:${user.id}:${initialData.date}`, initialData);
+    }
+  }, [initialData, user.id]);
+
+  useEffect(() => {
+    if (skipInitialFetch.current) {
+      skipInitialFetch.current = false;
+      return;
+    }
     loadDailyData(date);
   }, [date, loadDailyData]);
 
@@ -213,7 +500,10 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
           : `บันทึกยอดขายสาขา ${selectedBranch} ผลัด${SHIFT_LABELS[selectedShift]} เรียบร้อยแล้ว${extraMsg}`,
       });
       setIsEditing(false);
-      await loadDailyData(date);
+      invalidateClientCache("daily:");
+      invalidateClientCache("charts:");
+      invalidateClientCache("sheet:");
+      await loadDailyData(date, true);
     } catch {
       setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
     } finally {
@@ -248,7 +538,10 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
         type: "success",
         text: `เพิ่มสินค้า "${json.row.name}" แล้ว (ทุกสาขาสามารถกรอกข้อมูลแยกของตนเองได้)`,
       });
-      await loadDailyData(date);
+      invalidateClientCache("daily:");
+      invalidateClientCache("charts:");
+      invalidateClientCache("sheet:");
+      await loadDailyData(date, true);
     } catch {
       setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
     } finally {
@@ -277,7 +570,10 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
         type: "info",
         text: `ลบแถว "${row.name}" จากวันที่ ${date} แล้ว (ข้อมูลวันก่อนหน้ายังอยู่ครบ)`,
       });
-      await loadDailyData(date);
+      invalidateClientCache("daily:");
+      invalidateClientCache("charts:");
+      invalidateClientCache("sheet:");
+      await loadDailyData(date, true);
     } catch {
       setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
     }
@@ -292,16 +588,14 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
     return set;
   }, [data]);
 
-  function renderCellPair(
-    branchCode: string,
-    shift: ShiftType,
-    row: ProductRow
-  ): string {
-    return formatShiftRowCell(entryMap, submissionSet, branchCode, shift, row);
-  }
-
-  const fixedRows = data?.rows.filter((r) => r.is_fixed) ?? [];
-  const customRows = data?.rows.filter((r) => !r.is_fixed) ?? [];
+  const fixedRows = useMemo(
+    () => data?.rows.filter((r) => r.is_fixed) ?? [],
+    [data?.rows]
+  );
+  const customRows = useMemo(
+    () => data?.rows.filter((r) => !r.is_fixed) ?? [],
+    [data?.rows]
+  );
 
   const totalAutoReady = submissionMap.has(`${selectedBranch}:total`);
 
@@ -622,10 +916,10 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
                 ))}
 
                 {customRows.length > 0 && (
-                  <tr className="bg-emerald-50/50">
+                  <tr className="bg-amber-100/70 border-y border-amber-200/80">
                     <td
                       colSpan={5}
-                      className="py-1.5 px-3 text-xs font-semibold text-emerald-800"
+                      className="py-1.5 px-3 text-xs font-semibold text-amber-900"
                     >
                       รายการสินค้าเพิ่มเติม (เพิ่ม/ลบได้ · ใช้ร่วมกันทุกสาขา · หน่วย: ชุด)
                     </td>
@@ -635,16 +929,16 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
                 {customRows.map((row, idx) => (
                   <tr
                     key={row.id}
-                    className="hover:bg-emerald-50/30 transition-colors"
+                    className="bg-amber-50/80 hover:bg-amber-100/60 transition-colors"
                   >
-                    <td className="py-2.5 px-3 text-slate-400 tabular-nums text-xs">
+                    <td className="py-2.5 px-3 text-amber-700/80 tabular-nums text-xs">
                       {fixedRows.length + idx + 1}
                     </td>
                     <td className="py-2.5 px-3">
                       <div className="font-semibold text-slate-900">
                         {row.name}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-amber-800/80">
                         {row.carry_over ? "เก็บไว้สำหรับวันถัดไป" : "เฉพาะวันนี้เท่านั้น"}
                       </div>
                     </td>
@@ -659,7 +953,7 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
                           onChange={(e) =>
                             handleDraftChange(row.id, "val1", e.target.value)
                           }
-                          className="w-full px-3 py-1.5 pr-12 rounded-lg border border-slate-300 text-sm tabular-nums text-right focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-600"
+                          className="w-full px-3 py-1.5 pr-12 rounded-lg border border-amber-300/90 bg-white text-sm tabular-nums text-right focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:bg-slate-100 disabled:border-slate-300 disabled:text-slate-600"
                         />
                         <span className="absolute right-3 text-xs text-slate-500 pointer-events-none">
                           ชุด
@@ -766,171 +1060,20 @@ export function DailySalesWorkspace({ user }: DailySalesWorkspaceProps) {
         )}
       </div>
 
-      {/* Daily Summary Table (Shown after loading / saving) */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Table2 className="w-5 h-5 text-emerald-600" />
-              ตารางยอดขายประจำวันที่ {date}
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              คอลัมน์เรียงตามเลขสาขาจากน้อยไปมาก · ค่า &ldquo;—&rdquo; หมายถึง NULL (ยังไม่กรอก)
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {user.role !== "user" && (
-              <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs">
-                <button
-                  type="button"
-                  onClick={() => setTableViewMode("all_branches")}
-                  className={`px-3 py-1.5 rounded-md font-semibold cursor-pointer ${
-                    tableViewMode === "all_branches"
-                      ? "bg-white text-emerald-700 shadow-xs"
-                      : "text-slate-600"
-                  }`}
-                >
-                  เปรียบเทียบทุกสาขา
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTableViewMode("branch_shifts")}
-                  className={`px-3 py-1.5 rounded-md font-semibold cursor-pointer ${
-                    tableViewMode === "branch_shifts"
-                      ? "bg-white text-emerald-700 shadow-xs"
-                      : "text-slate-600"
-                  }`}
-                >
-                  4 ผลัดสาขา {selectedBranch}
-                </button>
-              </div>
-            )}
-
-            {tableViewMode === "all_branches" && user.role !== "user" && (
-              <select
-                value={tableShiftFilter}
-                onChange={(e) => setTableShiftFilter(e.target.value as ShiftType)}
-                className="text-xs font-semibold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none cursor-pointer"
-              >
-                {ALL_SHIFTS.map((s) => (
-                  <option key={s} value={s}>
-                    ผลัด: {SHIFT_LABELS[s]}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          {tableViewMode === "all_branches" && user.role !== "user" ? (
-            <table className="w-full text-xs sheet-grid">
-              <thead>
-                <tr className="bg-emerald-700 text-white">
-                  <th className="py-2.5 px-3 text-left font-semibold min-w-[130px] sm:min-w-[165px] sticky-col bg-emerald-700 whitespace-nowrap">
-                    รายการสินค้า
-                  </th>
-                  <th className="py-2.5 px-2 text-center font-semibold min-w-[85px] bg-emerald-700 relative z-10 whitespace-nowrap">
-                    หน่วย
-                  </th>
-                  {(data?.branches ?? []).map((branch) => {
-                    const isSubmitted =
-                      submissionMap.has(
-                        `${branch.branch_code}:${tableShiftFilter}`
-                      ) ||
-                      (tableShiftFilter === "total" &&
-                        submissionMap.has(`${branch.branch_code}:night`));
-                    return (
-                      <th
-                        key={branch.branch_code}
-                        className="py-2.5 px-3 text-right font-semibold min-w-[125px] bg-emerald-700 relative z-10 whitespace-nowrap"
-                      >
-                        <div>สาขา {branch.branch_code}</div>
-                        <div className="text-[10px] font-normal text-emerald-100">
-                          {isSubmitted ? "✓ บันทึกแล้ว" : "ยังไม่ครบ/ว่าง"}
-                        </div>
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              <tbody>
-                {(data?.rows ?? []).map((row) => (
-                  <tr key={row.id} className="hover:bg-emerald-50/40">
-                    <td className="py-2 px-3 font-semibold text-slate-900 sticky-col bg-white whitespace-nowrap">
-                      {row.name}
-                    </td>
-                    <td className="py-2 px-2 text-center text-slate-500 whitespace-nowrap">
-                      {formatRowUnit(row)}
-                    </td>
-                    {(data?.branches ?? []).map((branch) => (
-                      <td
-                        key={branch.branch_code}
-                        className="py-2 px-3 text-right tabular-nums text-slate-800 whitespace-nowrap"
-                      >
-                        {renderCellPair(
-                          branch.branch_code,
-                          tableShiftFilter,
-                          row
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <table className="w-full text-xs sheet-grid">
-              <thead>
-                <tr className="bg-emerald-700 text-white">
-                  <th className="py-2.5 px-3 text-left font-semibold min-w-[140px] sm:min-w-[170px] sticky-col bg-emerald-700 whitespace-nowrap">
-                    รายการสินค้า (สาขา {selectedBranch})
-                  </th>
-                  <th className="py-2.5 px-2 text-center font-semibold min-w-[90px] bg-emerald-700 relative z-10 whitespace-nowrap">
-                    หน่วย
-                  </th>
-                  {ALL_SHIFTS.map((s) => (
-                    <th
-                      key={s}
-                      className={`py-2.5 px-3 text-right font-semibold min-w-[125px] relative z-10 whitespace-nowrap ${
-                        s === "total" ? "bg-emerald-800" : "bg-emerald-700"
-                      }`}
-                    >
-                      {SHIFT_LABELS[s]}
-                      {s === "total" ? " (SUM)" : ""}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {(data?.rows ?? []).map((row) => (
-                  <tr key={row.id} className="hover:bg-emerald-50/40">
-                    <td className="py-2 px-3 font-semibold text-slate-900 sticky-col bg-white whitespace-nowrap">
-                      {row.name}
-                    </td>
-                    <td className="py-2 px-2 text-center text-slate-500 whitespace-nowrap">
-                      {formatRowUnit(row)}
-                    </td>
-                    {ALL_SHIFTS.map((s) => (
-                      <td
-                        key={s}
-                        className={`py-2 px-3 text-right tabular-nums whitespace-nowrap ${
-                          s === "total"
-                            ? "font-bold text-emerald-900 bg-emerald-50/60"
-                            : "text-slate-800"
-                        }`}
-                      >
-                        {renderCellPair(selectedBranch, s, row)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
+      {/* Daily Summary Table (Memoized so typing doesn't re-render it) */}
+      <DailySummaryTable
+        date={date}
+        userRole={user.role}
+        data={data}
+        selectedBranch={selectedBranch}
+        tableViewMode={tableViewMode}
+        setTableViewMode={setTableViewMode}
+        tableShiftFilter={tableShiftFilter}
+        setTableShiftFilter={setTableShiftFilter}
+        submissionMap={submissionMap}
+        submissionSet={submissionSet}
+        entryMap={entryMap}
+      />
 
       {/* Add Custom Row Modal */}
       {showAddRow && (

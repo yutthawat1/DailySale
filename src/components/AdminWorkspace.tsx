@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Ban,
@@ -22,13 +22,20 @@ import type { Branch, UserPosition, UserProfile } from "@/lib/types";
 
 interface AdminWorkspaceProps {
   currentAdmin: UserProfile;
+  initialUsers?: UserProfile[];
+  initialBranches?: Branch[];
 }
 
-export function AdminWorkspace({ currentAdmin }: AdminWorkspaceProps) {
+export function AdminWorkspace({
+  currentAdmin,
+  initialUsers,
+  initialBranches,
+}: AdminWorkspaceProps) {
   const [tab, setTab] = useState<"users" | "branches">("users");
-  const [users, setUsers] = useState<UserProfile[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [users, setUsers] = useState<UserProfile[]>(initialUsers ?? []);
+  const [branches, setBranches] = useState<Branch[]>(initialBranches ?? []);
+  const [loading, setLoading] = useState(!initialUsers);
+  const skipInitialFetch = useRef(Boolean(initialUsers));
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | "admin" | "fc" | "user">("all");
   const [banner, setBanner] = useState<{
@@ -70,6 +77,10 @@ export function AdminWorkspace({ currentAdmin }: AdminWorkspaceProps) {
   }, []);
 
   useEffect(() => {
+    if (skipInitialFetch.current) {
+      skipInitialFetch.current = false;
+      return;
+    }
     loadData();
   }, [loadData]);
 

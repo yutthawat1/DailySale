@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/db";
+import { getBangkokToday } from "@/lib/constants";
+import { getRepo, isSupabaseConfigured } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 import { ChartsWorkspace } from "@/components/ChartsWorkspace";
 
@@ -12,9 +13,19 @@ export default async function ChartsPage() {
     redirect("/login");
   }
 
+  const today = getBangkokToday();
+  const initialData = await getRepo().getChartsData({
+    date: today,
+    days: user.role === "user" ? 7 : 30,
+    rowId: "fixed_sales",
+    shift: "total",
+    shiftMetricRowId: "fixed_sales",
+    viewer: user,
+  });
+
   return (
     <AppShell user={user} isDemoMode={!isSupabaseConfigured()}>
-      <ChartsWorkspace user={user} />
+      <ChartsWorkspace user={user} initialData={initialData} />
     </AppShell>
   );
 }
