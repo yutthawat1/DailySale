@@ -65,5 +65,5 @@ GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\
 GOOGLE_SPREADSHEET_ID=...
 ```
 
-https://daily-sale-omega.vercel.app/login
+https://daily-sale-omega.vercel.app/
 
