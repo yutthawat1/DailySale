@@ -834,150 +834,329 @@ export function DailySalesWorkspace({
             กำลังโหลดข้อมูลยอดขาย...
           </div>
         ) : (
-          <div className="overflow-x-auto p-5">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-600 text-xs uppercase">
-                  <th className="py-2.5 px-3 text-left font-semibold w-10">#</th>
-                  <th className="py-2.5 px-3 text-left font-semibold">รายการสินค้า</th>
-                  <th className="py-2.5 px-3 text-left font-semibold w-56">
-                    ค่าที่ 1
-                  </th>
-                  <th className="py-2.5 px-3 text-left font-semibold w-56">
-                    ค่าที่ 2 (ถ้ามี)
-                  </th>
-                  <th className="py-2.5 px-3 text-center font-semibold w-24">
-                    สถานะแถว
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {fixedRows.map((row, idx) => (
-                  <tr
-                    key={row.id}
-                    className="hover:bg-slate-50/80 transition-colors"
+          <div className="p-4 sm:p-5">
+            {/* Mobile Card Layout (prevents narrow table columns from clipping typed numbers) */}
+            <div className="md:hidden space-y-3">
+              {fixedRows.map((row, idx) => (
+                <div
+                  key={row.id}
+                  className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs font-mono text-slate-400 shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <span className="font-semibold text-sm text-slate-900 truncate">
+                        {row.name}
+                      </span>
+                    </div>
+                    <span
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full shrink-0"
+                      title="แถวมาตรฐานไม่สามารถลบได้"
+                    >
+                      <Lock className="w-3 h-3" />
+                      คงที่
+                    </span>
+                  </div>
+
+                  <div
+                    className={
+                      row.value_count === 2
+                        ? "grid grid-cols-2 gap-2.5"
+                        : "grid grid-cols-1"
+                    }
                   >
-                    <td className="py-2.5 px-3 text-slate-400 tabular-nums text-xs">
-                      {idx + 1}
-                    </td>
-                    <td className="py-2.5 px-3 font-semibold text-slate-900">
-                      {row.name}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="relative flex items-center">
+                    <div
+                      className={`flex items-center rounded-lg border overflow-hidden ${
+                        isLocked
+                          ? "border-slate-200 bg-slate-100"
+                          : "border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500"
+                      }`}
+                    >
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        disabled={isLocked}
+                        placeholder="NULL"
+                        aria-label={`${row.name} (${row.unit1})`}
+                        value={draft[row.id]?.val1 ?? ""}
+                        onChange={(e) =>
+                          handleDraftChange(row.id, "val1", e.target.value)
+                        }
+                        className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+                      />
+                      <span className="shrink-0 px-2.5 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
+                        {row.unit1}
+                      </span>
+                    </div>
+
+                    {row.value_count === 2 && (
+                      <div
+                        className={`flex items-center rounded-lg border overflow-hidden ${
+                          isLocked
+                            ? "border-slate-200 bg-slate-100"
+                            : "border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500"
+                        }`}
+                      >
                         <input
                           type="number"
+                          inputMode="decimal"
                           step="any"
                           disabled={isLocked}
-                          placeholder="NULL (ไม่กรอก)"
-                          value={draft[row.id]?.val1 ?? ""}
+                          placeholder="NULL"
+                          aria-label={`${row.name} (${row.unit2})`}
+                          value={draft[row.id]?.val2 ?? ""}
                           onChange={(e) =>
-                            handleDraftChange(row.id, "val1", e.target.value)
+                            handleDraftChange(row.id, "val2", e.target.value)
                           }
-                          className="w-full px-3 py-1.5 pr-14 rounded-lg border border-slate-300 text-sm tabular-nums text-right focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-600"
+                          className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
                         />
-                        <span className="absolute right-3 text-xs text-slate-500 pointer-events-none">
-                          {row.unit1}
+                        <span className="shrink-0 px-2.5 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
+                          {row.unit2}
                         </span>
                       </div>
-                    </td>
-                    <td className="py-2.5 px-3">
-                      {row.value_count === 2 ? (
-                        <div className="relative flex items-center">
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {customRows.length > 0 && (
+                <div className="rounded-xl bg-amber-100/80 border border-amber-200 px-3.5 py-2 text-xs font-semibold text-amber-900">
+                  รายการสินค้าเพิ่มเติม (เพิ่ม/ลบได้ · หน่วย: ชุด)
+                </div>
+              )}
+
+              {customRows.map((row, idx) => (
+                <div
+                  key={row.id}
+                  className="rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono text-amber-700/80 shrink-0">
+                          {fixedRows.length + idx + 1}.
+                        </span>
+                        <span className="font-semibold text-sm text-slate-900">
+                          {row.name}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-amber-800/80 mt-0.5 pl-5">
+                        {row.carry_over
+                          ? "เก็บไว้สำหรับวันถัดไป"
+                          : "เฉพาะวันนี้เท่านั้น"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRow(row)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer shrink-0"
+                      title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      ลบ
+                    </button>
+                  </div>
+
+                  <div
+                    className={`flex items-center rounded-lg border overflow-hidden ${
+                      isLocked
+                        ? "border-slate-200 bg-slate-100"
+                        : "border-amber-300 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
+                    }`}
+                  >
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      disabled={isLocked}
+                      placeholder="NULL (ไม่กรอก)"
+                      aria-label={`${row.name} (ชุด)`}
+                      value={draft[row.id]?.val1 ?? ""}
+                      onChange={(e) =>
+                        handleDraftChange(row.id, "val1", e.target.value)
+                      }
+                      className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+                    />
+                    <span className="shrink-0 px-3 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
+                      ชุด
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table Layout */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-600 text-xs uppercase">
+                    <th className="py-2.5 px-3 text-left font-semibold w-10">#</th>
+                    <th className="py-2.5 px-3 text-left font-semibold min-w-[160px]">
+                      รายการสินค้า
+                    </th>
+                    <th className="py-2.5 px-3 text-left font-semibold min-w-[190px] w-56">
+                      ค่าที่ 1
+                    </th>
+                    <th className="py-2.5 px-3 text-left font-semibold min-w-[190px] w-56">
+                      ค่าที่ 2 (ถ้ามี)
+                    </th>
+                    <th className="py-2.5 px-3 text-center font-semibold w-24">
+                      สถานะแถว
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {fixedRows.map((row, idx) => (
+                    <tr
+                      key={row.id}
+                      className="bg-white hover:bg-slate-50/80 transition-colors"
+                    >
+                      <td className="py-2.5 px-3 text-slate-400 tabular-nums text-xs">
+                        {idx + 1}
+                      </td>
+                      <td className="py-2.5 px-3 font-semibold text-slate-900">
+                        {row.name}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div
+                          className={`flex items-center rounded-lg border overflow-hidden ${
+                            isLocked
+                              ? "border-slate-200 bg-slate-100"
+                              : "border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500"
+                          }`}
+                        >
                           <input
                             type="number"
+                            inputMode="decimal"
                             step="any"
                             disabled={isLocked}
                             placeholder="NULL (ไม่กรอก)"
-                            value={draft[row.id]?.val2 ?? ""}
+                            value={draft[row.id]?.val1 ?? ""}
                             onChange={(e) =>
-                              handleDraftChange(row.id, "val2", e.target.value)
+                              handleDraftChange(row.id, "val1", e.target.value)
                             }
-                            className="w-full px-3 py-1.5 pr-14 rounded-lg border border-slate-300 text-sm tabular-nums text-right focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-600"
+                            className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
                           />
-                          <span className="absolute right-3 text-xs text-slate-500 pointer-events-none">
-                            {row.unit2}
+                          <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
+                            {row.unit1}
                           </span>
                         </div>
-                      ) : (
-                        <span className="text-xs text-slate-300 px-2">—</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <span
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full"
-                        title="แถวมาตรฐานไม่สามารถลบได้"
-                      >
-                        <Lock className="w-3 h-3" />
-                        คงที่
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-
-                {customRows.length > 0 && (
-                  <tr className="bg-amber-100/70 border-y border-amber-200/80">
-                    <td
-                      colSpan={5}
-                      className="py-1.5 px-3 text-xs font-semibold text-amber-900"
-                    >
-                      รายการสินค้าเพิ่มเติม (เพิ่ม/ลบได้ · ใช้ร่วมกันทุกสาขา · หน่วย: ชุด)
-                    </td>
-                  </tr>
-                )}
-
-                {customRows.map((row, idx) => (
-                  <tr
-                    key={row.id}
-                    className="bg-amber-50/80 hover:bg-amber-100/60 transition-colors"
-                  >
-                    <td className="py-2.5 px-3 text-amber-700/80 tabular-nums text-xs">
-                      {fixedRows.length + idx + 1}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="font-semibold text-slate-900">
-                        {row.name}
-                      </div>
-                      <div className="text-[11px] text-amber-800/80">
-                        {row.carry_over ? "เก็บไว้สำหรับวันถัดไป" : "เฉพาะวันนี้เท่านั้น"}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="relative flex items-center">
-                        <input
-                          type="number"
-                          step="any"
-                          disabled={isLocked}
-                          placeholder="NULL (ไม่กรอก)"
-                          value={draft[row.id]?.val1 ?? ""}
-                          onChange={(e) =>
-                            handleDraftChange(row.id, "val1", e.target.value)
-                          }
-                          className="w-full px-3 py-1.5 pr-12 rounded-lg border border-amber-300/90 bg-white text-sm tabular-nums text-right focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:bg-slate-100 disabled:border-slate-300 disabled:text-slate-600"
-                        />
-                        <span className="absolute right-3 text-xs text-slate-500 pointer-events-none">
-                          ชุด
+                      </td>
+                      <td className="py-2.5 px-3">
+                        {row.value_count === 2 ? (
+                          <div
+                            className={`flex items-center rounded-lg border overflow-hidden ${
+                              isLocked
+                                ? "border-slate-200 bg-slate-100"
+                                : "border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500"
+                            }`}
+                          >
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="any"
+                              disabled={isLocked}
+                              placeholder="NULL (ไม่กรอก)"
+                              value={draft[row.id]?.val2 ?? ""}
+                              onChange={(e) =>
+                                handleDraftChange(row.id, "val2", e.target.value)
+                              }
+                              className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+                            />
+                            <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
+                              {row.unit2}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-300 px-2">—</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full"
+                          title="แถวมาตรฐานไม่สามารถลบได้"
+                        >
+                          <Lock className="w-3 h-3" />
+                          คงที่
                         </span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <span className="text-xs text-slate-300 px-2">—</span>
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRow(row)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
-                        title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
+                      </td>
+                    </tr>
+                  ))}
+
+                  {customRows.length > 0 && (
+                    <tr className="bg-amber-100/70 border-y border-amber-200/80">
+                      <td
+                        colSpan={5}
+                        className="py-1.5 px-3 text-xs font-semibold text-amber-900"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        ลบ
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        รายการสินค้าเพิ่มเติม (เพิ่ม/ลบได้ · ใช้ร่วมกันทุกสาขา · หน่วย: ชุด)
+                      </td>
+                    </tr>
+                  )}
+
+                  {customRows.map((row, idx) => (
+                    <tr
+                      key={row.id}
+                      className="bg-amber-50/80 hover:bg-amber-100/60 transition-colors"
+                    >
+                      <td className="py-2.5 px-3 text-amber-700/80 tabular-nums text-xs">
+                        {fixedRows.length + idx + 1}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-semibold text-slate-900">
+                          {row.name}
+                        </div>
+                        <div className="text-[11px] text-amber-800/80">
+                          {row.carry_over ? "เก็บไว้สำหรับวันถัดไป" : "เฉพาะวันนี้เท่านั้น"}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div
+                          className={`flex items-center rounded-lg border overflow-hidden ${
+                            isLocked
+                              ? "border-slate-200 bg-slate-100"
+                              : "border-amber-300/90 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
+                          }`}
+                        >
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            step="any"
+                            disabled={isLocked}
+                            placeholder="NULL (ไม่กรอก)"
+                            value={draft[row.id]?.val1 ?? ""}
+                            onChange={(e) =>
+                              handleDraftChange(row.id, "val1", e.target.value)
+                            }
+                            className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+                          />
+                          <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
+                            ชุด
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className="text-xs text-slate-300 px-2">—</span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRow(row)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                          title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          ลบ
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
             {currentSubmission && (
               <div className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
