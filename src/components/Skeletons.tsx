@@ -355,36 +355,60 @@ export function GoogleSheetSkeleton() {
 
 export function AdminTableSkeleton() {
   return (
-    <div
-      className="p-4 space-y-3 overflow-hidden"
-      role="status"
-      aria-label="กำลังโหลดรายชื่อผู้ใช้"
-    >
-      <div className="grid grid-cols-12 gap-3 pb-2.5 border-b border-slate-200">
-        <Sk className="col-span-3 h-4 w-28" />
-        <Sk className="col-span-3 h-4 w-20" />
-        <Sk className="col-span-2 h-4 w-20" />
-        <Sk className="col-span-1 h-4 w-12" />
-        <Sk className="col-span-1 h-4 w-12" />
-        <Sk className="col-span-2 h-4 w-16 ml-auto" />
-      </div>
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div
-          key={i}
-          className="grid grid-cols-12 gap-3 items-center py-2 border-b border-slate-100 last:border-b-0"
-        >
-          <Sk className="col-span-3 h-4 w-32" />
-          <Sk className="col-span-3 h-3.5 w-40 max-w-full" />
-          <Sk className="col-span-2 h-6 w-24 rounded-full" />
-          <Sk className="col-span-1 h-4 w-12" />
-          <Sk className="col-span-1 h-6 w-14 rounded-full" />
-          <div className="col-span-2 flex justify-end gap-1.5">
-            <Sk className="h-7 w-7 rounded-lg" />
-            <Sk className="h-7 w-7 rounded-lg" />
-            <Sk className="h-7 w-7 rounded-lg" />
+    <div role="status" aria-label="กำลังโหลดรายชื่อผู้ใช้">
+      {/* Mobile card skeleton */}
+      <div className="md:hidden divide-y divide-slate-100">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1.5 flex-1">
+                <Sk className="h-4 w-36" />
+                <Sk className="h-3 w-48 max-w-full" />
+              </div>
+              <Sk className="h-5 w-14 rounded-full shrink-0" />
+            </div>
+            <div className="flex gap-1.5">
+              <Sk className="h-5 w-20 rounded-full" />
+              <Sk className="h-5 w-24 rounded-full" />
+              <Sk className="h-5 w-16 rounded-full" />
+            </div>
+            <div className="flex gap-2">
+              <Sk className="h-8 flex-1 rounded-lg" />
+              <Sk className="h-8 flex-1 rounded-lg" />
+              <Sk className="h-8 w-14 rounded-lg" />
+            </div>
           </div>
+        ))}
+      </div>
+
+      {/* Desktop table skeleton */}
+      <div className="hidden md:block p-4 space-y-3 overflow-hidden">
+        <div className="grid grid-cols-12 gap-3 pb-2.5 border-b border-slate-200">
+          <Sk className="col-span-3 h-4 w-28" />
+          <Sk className="col-span-3 h-4 w-20" />
+          <Sk className="col-span-2 h-4 w-20" />
+          <Sk className="col-span-1 h-4 w-12" />
+          <Sk className="col-span-1 h-4 w-12" />
+          <Sk className="col-span-2 h-4 w-16 ml-auto" />
         </div>
-      ))}
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div
+            key={i}
+            className="grid grid-cols-12 gap-3 items-center py-2 border-b border-slate-100 last:border-b-0"
+          >
+            <Sk className="col-span-3 h-4 w-32" />
+            <Sk className="col-span-3 h-3.5 w-40 max-w-full" />
+            <Sk className="col-span-2 h-6 w-24 rounded-full" />
+            <Sk className="col-span-1 h-4 w-12" />
+            <Sk className="col-span-1 h-6 w-14 rounded-full" />
+            <div className="col-span-2 flex justify-end gap-1.5">
+              <Sk className="h-7 w-7 rounded-lg" />
+              <Sk className="h-7 w-7 rounded-lg" />
+              <Sk className="h-7 w-7 rounded-lg" />
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

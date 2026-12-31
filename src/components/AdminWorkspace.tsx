@@ -256,41 +256,41 @@ export function AdminWorkspace({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900">
               จัดการผู้ใช้งานและสาขา (Admin)
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 mt-0.5">
               เพิ่ม ลบ แบน แก้ไขข้อมูลผู้ใช้ทุกคน และสามารถเพิ่ม FC ได้มากกว่า 1 คน
             </p>
           </div>
         </div>
 
-        <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+        <div className="flex w-full sm:w-auto bg-slate-100 p-1 rounded-xl text-xs font-semibold shrink-0">
           <button
             type="button"
             onClick={() => setTab("users")}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
+            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
               tab === "users" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
             }`}
           >
-            <Users className="w-3.5 h-3.5" />
+            <Users className="w-3.5 h-3.5 shrink-0" />
             ผู้ใช้งาน ({users.length})
           </button>
           <button
             type="button"
             onClick={() => setTab("branches")}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer ${
+            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
               tab === "branches" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
             }`}
           >
-            <Building2 className="w-3.5 h-3.5" />
+            <Building2 className="w-3.5 h-3.5 shrink-0" />
             สาขา ({branches.length})
           </button>
         </div>
@@ -323,15 +323,15 @@ export function AdminWorkspace({
       {tab === "users" ? (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5 flex-1">
-              <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
+              <div className="relative flex-1 min-w-0 sm:max-w-sm">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="ค้นหาชื่อ, Gmail, เลขสาขา..."
-                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
               <select
@@ -339,7 +339,7 @@ export function AdminWorkspace({
                 onChange={(e) =>
                   setRoleFilter(e.target.value as "all" | "admin" | "fc" | "user")
                 }
-                className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white cursor-pointer"
+                className="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-300 text-base sm:text-sm font-medium text-slate-900 bg-white cursor-pointer"
               >
                 <option value="all">ทุกสิทธิ์</option>
                 <option value="admin">Admin</option>
@@ -351,7 +351,7 @@ export function AdminWorkspace({
             <button
               type="button"
               onClick={openCreateModal}
-              className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer shrink-0"
             >
               <UserPlus className="w-4 h-4" />
               เพิ่มผู้ใช้ / เพิ่ม FC
@@ -361,39 +361,50 @@ export function AdminWorkspace({
           {loading ? (
             <AdminTableSkeleton />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs">
-                    <th className="py-3 px-4 text-left font-semibold">ชื่อ - นามสกุล</th>
-                    <th className="py-3 px-4 text-left font-semibold">Gmail</th>
-                    <th className="py-3 px-4 text-left font-semibold">ตำแหน่ง</th>
-                    <th className="py-3 px-4 text-left font-semibold">ระดับสิทธิ์</th>
-                    <th className="py-3 px-4 text-center font-semibold">เลขสาขา</th>
-                    <th className="py-3 px-4 text-center font-semibold">สถานะ</th>
-                    <th className="py-3 px-4 text-right font-semibold">จัดการ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
+            <>
+              {filteredUsers.length === 0 && (
+                <div className="py-12 px-4 text-center text-sm text-slate-500">
+                  ไม่พบผู้ใช้งานที่ตรงกับเงื่อนไขการค้นหา
+                </div>
+              )}
+
+              {/* Mobile User Cards (fits screen with zero horizontal scroll) */}
+              {filteredUsers.length > 0 && (
+                <div className="md:hidden divide-y divide-slate-100">
                   {filteredUsers.map((u) => {
                     const isSelf = u.id === currentAdmin.id;
                     return (
-                      <tr key={u.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-4 font-semibold text-slate-900">
-                          {u.full_name}
-                          {isSelf && (
-                            <span className="ml-1.5 text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded-full">
-                              คุณ
+                      <div key={u.id} className="p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-slate-900 break-words">
+                              {u.full_name}
+                              {isSelf && (
+                                <span className="ml-1.5 text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded-full align-middle">
+                                  คุณ
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-mono text-slate-600 break-all mt-0.5">
+                              {u.email}
+                            </div>
+                          </div>
+                          {u.is_banned ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full shrink-0">
+                              <Ban className="w-3 h-3" />
+                              ถูกแบน
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full shrink-0">
+                              <UserCheck className="w-3 h-3" />
+                              ปกติ
                             </span>
                           )}
-                        </td>
-                        <td className="py-3 px-4 text-slate-600 font-mono text-xs">
-                          {u.email}
-                        </td>
-                        <td className="py-3 px-4 text-slate-700">{u.position}</td>
-                        <td className="py-3 px-4">
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
                               u.role === "admin"
                                 ? "bg-rose-50 text-rose-700 border-rose-200"
                                 : u.role === "fc"
@@ -403,74 +414,178 @@ export function AdminWorkspace({
                           >
                             {roleLabel(u.role)}
                           </span>
-                        </td>
-                        <td className="py-3 px-4 text-center font-mono text-slate-700">
-                          {u.branch_code ?? "—"}
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          {u.is_banned ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full">
-                              <Ban className="w-3 h-3" />
-                              ถูกแบน
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">
-                              <UserCheck className="w-3 h-3" />
-                              ปกติ
-                            </span>
+                          <span className="text-[11px] font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">
+                            {u.position}
+                          </span>
+                          <span className="text-[11px] font-mono font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">
+                            {u.branch_code ? `สาขา ${u.branch_code}` : "ทุกสาขา"}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(u)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            แก้ไข
+                          </button>
+                          {!isSelf && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleBan(u)}
+                                className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer ${
+                                  u.is_banned
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                    : "border-amber-200 bg-amber-50 text-amber-800"
+                                }`}
+                              >
+                                {u.is_banned ? (
+                                  <>
+                                    <UserCheck className="w-3.5 h-3.5" />
+                                    ปลดแบน
+                                  </>
+                                ) : (
+                                  <>
+                                    <Ban className="w-3.5 h-3.5" />
+                                    แบน
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteUser(u)}
+                                className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer shrink-0"
+                                title="ลบผู้ใช้"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                ลบ
+                              </button>
+                            </>
                           )}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(u)}
-                              className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
-                              title="แก้ไขข้อมูล"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                            {!isSelf && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleBan(u)}
-                                  className={`p-1.5 rounded-lg cursor-pointer ${
-                                    u.is_banned
-                                      ? "text-emerald-600 hover:bg-emerald-50"
-                                      : "text-amber-600 hover:bg-amber-50"
-                                  }`}
-                                  title={u.is_banned ? "ปลดแบน" : "แบนผู้ใช้"}
-                                >
-                                  {u.is_banned ? (
-                                    <UserCheck className="w-4 h-4" />
-                                  ) : (
-                                    <Ban className="w-4 h-4" />
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteUser(u)}
-                                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
-                                  title="ลบผู้ใช้"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
+                        </div>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
+                </div>
+              )}
+
+              {/* Desktop Table */}
+              {filteredUsers.length > 0 && (
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-sm border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs">
+                        <th className="py-3 px-4 text-left font-semibold">ชื่อ - นามสกุล</th>
+                        <th className="py-3 px-4 text-left font-semibold">Gmail</th>
+                        <th className="py-3 px-4 text-left font-semibold">ตำแหน่ง</th>
+                        <th className="py-3 px-4 text-left font-semibold">ระดับสิทธิ์</th>
+                        <th className="py-3 px-4 text-center font-semibold">เลขสาขา</th>
+                        <th className="py-3 px-4 text-center font-semibold">สถานะ</th>
+                        <th className="py-3 px-4 text-right font-semibold">จัดการ</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredUsers.map((u) => {
+                        const isSelf = u.id === currentAdmin.id;
+                        return (
+                          <tr key={u.id} className="hover:bg-slate-50/70">
+                            <td className="py-3 px-4 font-semibold text-slate-900">
+                              {u.full_name}
+                              {isSelf && (
+                                <span className="ml-1.5 text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded-full">
+                                  คุณ
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-slate-600 font-mono text-xs">
+                              {u.email}
+                            </td>
+                            <td className="py-3 px-4 text-slate-700">{u.position}</td>
+                            <td className="py-3 px-4">
+                              <span
+                                className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
+                                  u.role === "admin"
+                                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                                    : u.role === "fc"
+                                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                }`}
+                              >
+                                {roleLabel(u.role)}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-center font-mono text-slate-700">
+                              {u.branch_code ?? "—"}
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              {u.is_banned ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full">
+                                  <Ban className="w-3 h-3" />
+                                  ถูกแบน
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">
+                                  <UserCheck className="w-3 h-3" />
+                                  ปกติ
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(u)}
+                                  className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                                  title="แก้ไขข้อมูล"
+                                >
+                                  <Edit3 className="w-4 h-4" />
+                                </button>
+                                {!isSelf && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleBan(u)}
+                                      className={`p-1.5 rounded-lg cursor-pointer ${
+                                        u.is_banned
+                                          ? "text-emerald-600 hover:bg-emerald-50"
+                                          : "text-amber-600 hover:bg-amber-50"
+                                      }`}
+                                      title={u.is_banned ? "ปลดแบน" : "แบนผู้ใช้"}
+                                    >
+                                      {u.is_banned ? (
+                                        <UserCheck className="w-4 h-4" />
+                                      ) : (
+                                        <Ban className="w-4 h-4" />
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteUser(u)}
+                                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                      title="ลบผู้ใช้"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs h-fit">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs h-fit">
             <h2 className="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
               <Plus className="w-4 h-4 text-emerald-600" />
               เพิ่ม / แก้ไขชื่อสาขา
@@ -486,7 +601,7 @@ export function AdminWorkspace({
                   value={newBranchCode}
                   onChange={(e) => setNewBranchCode(e.target.value)}
                   placeholder="เช่น 24209"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white"
                 />
               </div>
               <div>
@@ -498,7 +613,7 @@ export function AdminWorkspace({
                   value={newBranchName}
                   onChange={(e) => setNewBranchName(e.target.value)}
                   placeholder="เช่น สาขา 24209"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white"
                 />
               </div>
               <button
@@ -512,52 +627,58 @@ export function AdminWorkspace({
           </div>
 
           <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
               รายการสาขาทั้งหมด (เรียงจากน้อยไปมาก)
             </div>
-            <table className="w-full text-sm">
-              <tbody className="divide-y divide-slate-100">
-                {branches.map((b) => (
-                  <tr key={b.branch_code} className="hover:bg-slate-50">
-                    <td className="py-3 px-5 font-mono font-bold text-emerald-700 w-28">
+            <div className="divide-y divide-slate-100">
+              {branches.map((b) => (
+                <div
+                  key={b.branch_code}
+                  className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 hover:bg-slate-50"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono font-bold text-emerald-700 text-sm w-16 sm:w-20 shrink-0">
                       {b.branch_code}
-                    </td>
-                    <td className="py-3 px-4 text-slate-800">{b.branch_name}</td>
-                    <td className="py-3 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteBranch(b.branch_code)}
-                        className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        title="ลบสาขา"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </span>
+                    <span className="text-sm text-slate-800 break-words min-w-0">
+                      {b.branch_name}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteBranch(b.branch_code)}
+                    className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                    title="ลบสาขา"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
 
       {/* Create / Edit User Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h3 className="text-base font-bold text-slate-900">
                 {editingUser ? "แก้ไขข้อมูลผู้ใช้งาน" : "เพิ่มผู้ใช้งานใหม่"}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleSaveUser} className="p-5 space-y-3.5">
+            <form
+              onSubmit={handleSaveUser}
+              className="p-5 space-y-3.5 overflow-y-auto flex-1"
+            >
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   ชื่อ - นามสกุลจริง <span className="text-rose-500">*</span>
@@ -567,7 +688,7 @@ export function AdminWorkspace({
                   required
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white"
                 />
               </div>
               <div>
@@ -580,7 +701,7 @@ export function AdminWorkspace({
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
                   placeholder="user@gmail.com"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white"
                 />
               </div>
               <div>
@@ -590,7 +711,7 @@ export function AdminWorkspace({
                 <select
                   value={formPosition}
                   onChange={(e) => setFormPosition(e.target.value as UserPosition)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white"
                 >
                   {ALL_POSITIONS.map((pos) => (
                     <option key={pos} value={pos}>
@@ -610,11 +731,19 @@ export function AdminWorkspace({
                 </label>
                 <input
                   type="text"
+                  list="admin-branch-options"
                   value={formBranch}
                   onChange={(e) => setFormBranch(e.target.value)}
                   placeholder="เช่น 5400"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white"
                 />
+                <datalist id="admin-branch-options">
+                  {branches.map((b) => (
+                    <option key={b.branch_code} value={b.branch_code}>
+                      {b.branch_name}
+                    </option>
+                  ))}
+                </datalist>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -634,22 +763,22 @@ export function AdminWorkspace({
                   value={formPassword}
                   onChange={(e) => setFormPassword(e.target.value)}
                   placeholder="อย่างน้อย 6 ตัวอักษร"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="flex-1 sm:flex-initial px-4 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="flex-1 sm:flex-initial px-4 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   บันทึกข้อมูล
