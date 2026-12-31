@@ -201,7 +201,7 @@ export default function LoginPage() {
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
-                <span>รองรับค่า NULL เพื่อแยกความต่างระหว่าง &ldquo;ไม่กรอก&rdquo; กับ 0</span>
+                <span>แยกความต่างระหว่าง &ldquo;ยังไม่กรอก&rdquo; กับเลข 0</span>
               </li>
             </ul>
           </div>

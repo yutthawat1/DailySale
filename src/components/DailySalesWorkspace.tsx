@@ -85,7 +85,7 @@ const DailySummaryTable = React.memo(function DailySummaryTable({
             ตารางยอดขายประจำวันที่ {date}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            คอลัมน์เรียงตามเลขสาขาจากน้อยไปมาก · ค่า &ldquo;—&rdquo; หมายถึง NULL (ยังไม่กรอก)
+            คอลัมน์เรียงตามเลขสาขาจากน้อยไปมาก · ค่า &ldquo;—&rdquo; หมายถึง ยังไม่กรอก
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
             <span className="inline-flex items-center gap-1.5">
@@ -761,7 +761,7 @@ export function DailySalesWorkspace({
               )}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              ช่องว่างจะถูกบันทึกเป็นค่า NULL (ไม่กรอก) หากต้องการบันทึกเป็นศูนย์กรุณาพิมพ์เลข 0
+              ช่องว่างจะถูกบันทึกเป็น &ldquo;ยังไม่กรอก&rdquo; หากต้องการบันทึกเป็นศูนย์กรุณาพิมพ์เลข 0
             </p>
           </div>
 
@@ -841,11 +841,11 @@ export function DailySalesWorkspace({
                       </span>
                     </div>
                     <span
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full shrink-0"
+                      className="inline-flex items-center justify-center text-slate-500 bg-slate-100 p-1.5 rounded-full shrink-0"
                       title="แถวมาตรฐานไม่สามารถลบได้"
+                      aria-label="แถวมาตรฐานไม่สามารถลบได้"
                     >
-                      <Lock className="w-3 h-3" />
-                      คงที่
+                      <Lock className="w-3.5 h-3.5" />
                     </span>
                   </div>
 
@@ -868,7 +868,7 @@ export function DailySalesWorkspace({
                         inputMode="decimal"
                         step="any"
                         disabled={isLocked}
-                        placeholder="NULL"
+                        placeholder="ยังไม่กรอก"
                         aria-label={`${row.name} (${row.unit1})`}
                         value={draft[row.id]?.val1 ?? ""}
                         onChange={(e) =>
@@ -894,7 +894,7 @@ export function DailySalesWorkspace({
                           inputMode="decimal"
                           step="any"
                           disabled={isLocked}
-                          placeholder="NULL"
+                          placeholder="ยังไม่กรอก"
                           aria-label={`${row.name} (${row.unit2})`}
                           value={draft[row.id]?.val2 ?? ""}
                           onChange={(e) =>
@@ -961,7 +961,7 @@ export function DailySalesWorkspace({
                       inputMode="decimal"
                       step="any"
                       disabled={isLocked}
-                      placeholder="NULL (ไม่กรอก)"
+                      placeholder="ยังไม่กรอก"
                       aria-label={`${row.name} (ชุด)`}
                       value={draft[row.id]?.val1 ?? ""}
                       onChange={(e) =>
@@ -1022,7 +1022,7 @@ export function DailySalesWorkspace({
                             inputMode="decimal"
                             step="any"
                             disabled={isLocked}
-                            placeholder="NULL (ไม่กรอก)"
+                            placeholder="ยังไม่กรอก"
                             value={draft[row.id]?.val1 ?? ""}
                             onChange={(e) =>
                               handleDraftChange(row.id, "val1", e.target.value)
@@ -1048,7 +1048,7 @@ export function DailySalesWorkspace({
                               inputMode="decimal"
                               step="any"
                               disabled={isLocked}
-                              placeholder="NULL (ไม่กรอก)"
+                              placeholder="ยังไม่กรอก"
                               value={draft[row.id]?.val2 ?? ""}
                               onChange={(e) =>
                                 handleDraftChange(row.id, "val2", e.target.value)
@@ -1065,11 +1065,11 @@ export function DailySalesWorkspace({
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         <span
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full"
+                          className="inline-flex items-center justify-center text-slate-500 bg-slate-100 p-1.5 rounded-full shrink-0"
                           title="แถวมาตรฐานไม่สามารถลบได้"
+                          aria-label="แถวมาตรฐานไม่สามารถลบได้"
                         >
-                          <Lock className="w-3 h-3" />
-                          คงที่
+                          <Lock className="w-3.5 h-3.5" />
                         </span>
                       </td>
                     </tr>
@@ -1115,7 +1115,7 @@ export function DailySalesWorkspace({
                             inputMode="decimal"
                             step="any"
                             disabled={isLocked}
-                            placeholder="NULL (ไม่กรอก)"
+                            placeholder="ยังไม่กรอก"
                             value={draft[row.id]?.val1 ?? ""}
                             onChange={(e) =>
                               handleDraftChange(row.id, "val1", e.target.value)

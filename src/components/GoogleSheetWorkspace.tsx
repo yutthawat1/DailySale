@@ -432,7 +432,7 @@ export function GoogleSheetWorkspace({
                           >
                             <div>สาขา {b.branch_code}</div>
                             <div className="text-[10px] font-normal text-emerald-100">
-                              {saved ? "✓ บันทึกแล้ว" : "NULL/ยังไม่บันทึก"}
+                              {saved ? "✓ บันทึกแล้ว" : "ยังไม่กรอก/ยังไม่บันทึก"}
                             </div>
                           </th>
                         );
