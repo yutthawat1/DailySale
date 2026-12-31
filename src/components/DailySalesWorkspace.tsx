@@ -32,6 +32,7 @@ import {
   setClientCache,
 } from "@/lib/client-cache";
 import { formatRowUnit, formatShiftRowCell } from "@/lib/table-format";
+import { DailyEntryFormSkeleton } from "@/components/Skeletons";
 import type {
   DailySalesPayload,
   EditableShiftType,
@@ -829,10 +830,7 @@ export function DailySalesWorkspace({
         )}
 
         {loading ? (
-          <div className="py-16 flex items-center justify-center gap-2 text-slate-500 text-sm">
-            <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
-            กำลังโหลดข้อมูลยอดขาย...
-          </div>
+          <DailyEntryFormSkeleton />
         ) : (
           <div className="p-4 sm:p-5">
             {/* Mobile Card Layout (prevents narrow table columns from clipping typed numbers) */}

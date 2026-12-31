@@ -8,9 +8,9 @@ import {
   ClipboardCopy,
   Download,
   FileSpreadsheet,
-  Loader2,
   RefreshCw,
 } from "lucide-react";
+import { SheetGridSkeleton } from "@/components/Skeletons";
 import {
   ALL_SHIFTS,
   SHIFT_LABELS,
@@ -362,10 +362,7 @@ export function GoogleSheetWorkspace({
 
       {/* Spreadsheet Grid */}
       {loading ? (
-        <div className="bg-white rounded-2xl border border-slate-200 py-20 flex items-center justify-center gap-2 text-slate-500 text-sm">
-          <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
-          กำลังโหลดตารางยอดขาย...
-        </div>
+        <SheetGridSkeleton />
       ) : (
         <div className="space-y-6">
           {shiftsToRender.map((activeShift) => (

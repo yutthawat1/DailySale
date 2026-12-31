@@ -18,9 +18,9 @@ import {
   BarChart3,
   Calendar,
   LineChart as LineChartIcon,
-  Loader2,
   PackageSearch,
 } from "lucide-react";
+import { ChartsContentSkeleton } from "@/components/Skeletons";
 import {
   ALL_SHIFTS,
   SHIFT_LABELS,
@@ -288,11 +288,8 @@ export function ChartsWorkspace({ user, initialData }: ChartsWorkspaceProps) {
         </div>
       )}
 
-      {loading && !data ? (
-        <div className="py-24 flex items-center justify-center gap-2 text-slate-500 text-sm">
-          <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
-          กำลังโหลดกราฟยอดขาย...
-        </div>
+      {loading ? (
+        <ChartsContentSkeleton />
       ) : (
         <>
           {/* 2 Primary Charts Side-by-Side on XL */}

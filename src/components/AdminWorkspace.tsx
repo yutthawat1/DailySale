@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { ALL_POSITIONS, roleLabel } from "@/lib/constants";
+import { AdminTableSkeleton } from "@/components/Skeletons";
 import type { Branch, UserPosition, UserProfile } from "@/lib/types";
 
 interface AdminWorkspaceProps {
@@ -358,10 +359,7 @@ export function AdminWorkspace({
           </div>
 
           {loading ? (
-            <div className="py-16 flex items-center justify-center gap-2 text-slate-500 text-sm">
-              <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
-              กำลังโหลดรายชื่อผู้ใช้...
-            </div>
+            <AdminTableSkeleton />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm border-collapse">
