@@ -1030,9 +1030,21 @@ export const localRepo: DataRepository = {
         (s) => s.sale_date === date && allowedCodes.has(s.branch_code)
       )
     );
-    const entries = db.sales_entries.filter(
-      (e) => e.sale_date === date && allowedCodes.has(e.branch_code)
-    );
+    const entries = db.sales_entries
+      .filter(
+        (e) =>
+          e.sale_date === date &&
+          allowedCodes.has(e.branch_code) &&
+          (e.val1 !== null || e.val2 !== null)
+      )
+      .map(({ sale_date, branch_code, shift, row_id, val1, val2 }) => ({
+        sale_date,
+        branch_code,
+        shift,
+        row_id,
+        val1,
+        val2,
+      }));
 
     return {
       date,
@@ -1409,7 +1421,20 @@ export const localRepo: DataRepository = {
       dailyTotalsForDate,
       dailyTrend,
       productComparison,
-      dateEntries: entriesInWindow.filter((e) => e.sale_date === safeEndDate),
+      dateEntries: entriesInWindow
+        .filter(
+          (e) =>
+            e.sale_date === safeEndDate &&
+            (e.val1 !== null || e.val2 !== null)
+        )
+        .map(({ sale_date, branch_code, shift, row_id, val1, val2 }) => ({
+          sale_date,
+          branch_code,
+          shift,
+          row_id,
+          val1,
+          val2,
+        })),
     };
   },
 
@@ -1438,7 +1463,18 @@ export const localRepo: DataRepository = {
       db,
       db.shift_submissions.filter((s) => s.sale_date === date)
     );
-    const entries = db.sales_entries.filter((e) => e.sale_date === date);
+    const entries = db.sales_entries
+      .filter(
+        (e) => e.sale_date === date && (e.val1 !== null || e.val2 !== null)
+      )
+      .map(({ sale_date, branch_code, shift, row_id, val1, val2 }) => ({
+        sale_date,
+        branch_code,
+        shift,
+        row_id,
+        val1,
+        val2,
+      }));
 
     const visibleDaysCount = maxHistoryDays ?? 30;
     const availableDates: string[] = [];

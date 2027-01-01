@@ -20,8 +20,11 @@ export function AppLogo({ size = "sm", variant = "light" }: AppLogoProps) {
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/app-icon.png"
+          src="/app-icon-sm.webp"
           alt="DailySale"
+          width={isLg ? 48 : 36}
+          height={isLg ? 48 : 36}
+          decoding="async"
           className="w-full h-full object-cover"
         />
       </div>

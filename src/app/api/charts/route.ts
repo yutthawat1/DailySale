@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-error";
 import { ALL_SHIFTS, getBangkokToday, isValidDateStr } from "@/lib/constants";
 import { AppError, getRepo } from "@/lib/db";
+import { jsonWithEtag } from "@/lib/http-cache";
 import type { ShiftType } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
       shiftMetricRowId,
       viewer: user,
     });
-    return NextResponse.json(payload);
+    return jsonWithEtag(request, payload);
   } catch (err) {
     return handleApiError(err);
   }

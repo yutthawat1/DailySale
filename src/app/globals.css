@@ -8,13 +8,13 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Noto Sans Thai", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: var(--font-noto-sans-thai), var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: "Noto Sans Thai", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-noto-sans-thai), var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 /* Crisp Google Sheets-style grid helper (mobile-safe sticky columns) */

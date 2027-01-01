@@ -27,6 +27,7 @@ import {
   parseNullableNumber,
 } from "@/lib/constants";
 import {
+  fetchJsonCached,
   getClientCache,
   invalidateClientCache,
   setClientCache,
@@ -296,6 +297,275 @@ const DailySummaryTable = React.memo(function DailySummaryTable({
 
 type DraftValues = Record<string, { val1: string; val2: string }>;
 
+interface EntryRowProps {
+  row: ProductRow;
+  displayIndex: number;
+  val1: string;
+  val2: string;
+  isLocked: boolean;
+  onChange: (rowId: string, field: "val1" | "val2", value: string) => void;
+  onEdit: (row: ProductRow) => void;
+  onDelete: (row: ProductRow) => void;
+}
+
+const MobileEntryRowCard = React.memo(function MobileEntryRowCard({
+  row,
+  displayIndex,
+  val1,
+  val2,
+  isLocked,
+  onChange,
+  onEdit,
+  onDelete,
+}: EntryRowProps) {
+  const isCustom = !row.is_fixed;
+  const focusRing = isCustom
+    ? "border-amber-300 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
+    : "border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500";
+  return (
+    <div
+      className={
+        isCustom
+          ? "rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 space-y-2.5"
+          : "rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5"
+      }
+    >
+      <div
+        className={
+          isCustom
+            ? "flex items-start justify-between gap-2"
+            : "flex items-center justify-between gap-2"
+        }
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={
+                isCustom
+                  ? "text-xs font-mono text-amber-700/80 shrink-0"
+                  : "text-xs font-mono text-slate-400 shrink-0"
+              }
+            >
+              {displayIndex}.
+            </span>
+            <span
+              className={
+                isCustom
+                  ? "font-semibold text-sm text-slate-900"
+                  : "font-semibold text-sm text-slate-900 truncate"
+              }
+            >
+              {row.name}
+            </span>
+          </div>
+          {isCustom && (
+            <div className="text-[11px] text-amber-800/80 mt-0.5 pl-5">
+              {row.carry_over ? "เก็บไว้สำหรับวันถัดไป" : "เฉพาะวันนี้เท่านั้น"}
+            </div>
+          )}
+        </div>
+        {isCustom ? (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => onEdit(row)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 hover:bg-amber-200/60 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+              title="แก้ไขรูปแบบแถวสินค้า"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              แก้ไข
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(row)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+              title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              ลบ
+            </button>
+          </div>
+        ) : (
+          <span
+            className="inline-flex items-center justify-center text-slate-500 bg-slate-100 p-1.5 rounded-full shrink-0"
+            title="แถวมาตรฐานไม่สามารถลบได้"
+            aria-label="แถวมาตรฐานไม่สามารถลบได้"
+          >
+            <Lock className="w-3.5 h-3.5" />
+          </span>
+        )}
+      </div>
+
+      <div className={row.value_count === 2 ? "grid grid-cols-2 gap-2.5" : "grid grid-cols-1"}>
+        <div
+          className={`flex items-center rounded-lg border overflow-hidden ${
+            isLocked ? "border-slate-200 bg-slate-100" : focusRing
+          }`}
+        >
+          <input
+            type="number"
+            inputMode="decimal"
+            step="any"
+            disabled={isLocked}
+            placeholder="ยังไม่กรอก"
+            aria-label={`${row.name} (${row.unit1})`}
+            value={val1}
+            onChange={(e) => onChange(row.id, "val1", e.target.value)}
+            className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+          />
+          <span className="shrink-0 px-2.5 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
+            {row.unit1}
+          </span>
+        </div>
+
+        {row.value_count === 2 && (
+          <div
+            className={`flex items-center rounded-lg border overflow-hidden ${
+              isLocked ? "border-slate-200 bg-slate-100" : focusRing
+            }`}
+          >
+            <input
+              type="number"
+              inputMode="decimal"
+              step="any"
+              disabled={isLocked}
+              placeholder="ยังไม่กรอก"
+              aria-label={`${row.name} (${row.unit2})`}
+              value={val2}
+              onChange={(e) => onChange(row.id, "val2", e.target.value)}
+              className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+            />
+            <span className="shrink-0 px-2.5 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
+              {row.unit2}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
+const DesktopEntryRow = React.memo(function DesktopEntryRow({
+  row,
+  displayIndex,
+  val1,
+  val2,
+  isLocked,
+  onChange,
+  onEdit,
+  onDelete,
+}: EntryRowProps) {
+  const isCustom = !row.is_fixed;
+  const focusRing = isCustom
+    ? "border-amber-300/90 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
+    : "border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500";
+  return (
+    <tr
+      className={
+        isCustom
+          ? "bg-amber-50/80 hover:bg-amber-100/60 transition-colors"
+          : "bg-white hover:bg-slate-50/80 transition-colors"
+      }
+    >
+      <td
+        className={
+          isCustom
+            ? "py-2.5 px-3 text-amber-700/80 tabular-nums text-xs"
+            : "py-2.5 px-3 text-slate-400 tabular-nums text-xs"
+        }
+      >
+        {displayIndex}
+      </td>
+      <td className="py-2.5 px-3">
+        <div className="font-semibold text-slate-900">{row.name}</div>
+        {isCustom && (
+          <div className="text-[11px] text-amber-800/80">
+            {row.carry_over ? "เก็บไว้สำหรับวันถัดไป" : "เฉพาะวันนี้เท่านั้น"}
+          </div>
+        )}
+      </td>
+      <td className="py-2.5 px-3">
+        <div
+          className={`flex items-center rounded-lg border overflow-hidden ${
+            isLocked ? "border-slate-200 bg-slate-100" : focusRing
+          }`}
+        >
+          <input
+            type="number"
+            inputMode="decimal"
+            step="any"
+            disabled={isLocked}
+            placeholder="ยังไม่กรอก"
+            value={val1}
+            onChange={(e) => onChange(row.id, "val1", e.target.value)}
+            className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+          />
+          <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
+            {row.unit1}
+          </span>
+        </div>
+      </td>
+      <td className="py-2.5 px-3">
+        {row.value_count === 2 ? (
+          <div
+            className={`flex items-center rounded-lg border overflow-hidden ${
+              isLocked ? "border-slate-200 bg-slate-100" : focusRing
+            }`}
+          >
+            <input
+              type="number"
+              inputMode="decimal"
+              step="any"
+              disabled={isLocked}
+              placeholder="ยังไม่กรอก"
+              value={val2}
+              onChange={(e) => onChange(row.id, "val2", e.target.value)}
+              className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+            />
+            <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
+              {row.unit2}
+            </span>
+          </div>
+        ) : (
+          <span className="text-xs text-slate-300 px-2">—</span>
+        )}
+      </td>
+      <td className="py-2.5 px-3 text-center">
+        {isCustom ? (
+          <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
+            <button
+              type="button"
+              onClick={() => onEdit(row)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 hover:bg-amber-200/60 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+              title="แก้ไขรูปแบบแถวสินค้า"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              แก้ไข
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(row)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+              title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              ลบ
+            </button>
+          </div>
+        ) : (
+          <span
+            className="inline-flex items-center justify-center text-slate-500 bg-slate-100 p-1.5 rounded-full shrink-0"
+            title="แถวมาตรฐานไม่สามารถลบได้"
+            aria-label="แถวมาตรฐานไม่สามารถลบได้"
+          >
+            <Lock className="w-3.5 h-3.5" />
+          </span>
+        )}
+      </td>
+    </tr>
+  );
+});
+
 const SHIFT_ICONS: Record<EditableShiftType, React.ReactNode> = {
   morning: <Sun className="w-4 h-4" />,
   afternoon: <Sunset className="w-4 h-4" />,
@@ -345,8 +615,10 @@ export function DailySalesWorkspace({
   const loadDailyData = useCallback(
     async (targetDate: string, forceRefresh = false) => {
       const cacheKey = `daily:${user.id}:${targetDate}`;
+      const todayStr = initialDate ?? initialData?.date ?? getBangkokToday();
+      const ttlMs = targetDate < todayStr ? 600_000 : 45_000;
       if (!forceRefresh) {
-        const cached = getClientCache<DailySalesPayload>(cacheKey, 30_000);
+        const cached = getClientCache<DailySalesPayload>(cacheKey, ttlMs);
         if (cached) {
           setData(cached);
           setLoading(false);
@@ -357,22 +629,16 @@ export function DailySalesWorkspace({
             }
             return cached.branches[0]?.branch_code ?? user.branch_code ?? "";
           });
-        } else {
-          setLoading(true);
-        }
-      }
-      try {
-        const res = await fetch(
-          `/api/sales/daily?date=${encodeURIComponent(targetDate)}`,
-          { cache: "no-store" }
-        );
-        const json = await res.json();
-        if (!res.ok) {
-          setBanner({ type: "error", text: json.error ?? "โหลดข้อมูลไม่สำเร็จ" });
           return;
         }
-        const payload = json as DailySalesPayload;
-        setClientCache(cacheKey, payload);
+        setLoading(true);
+      }
+      try {
+        const payload = await fetchJsonCached<DailySalesPayload>(
+          cacheKey,
+          `/api/sales/daily?date=${encodeURIComponent(targetDate)}`,
+          { ttlMs, forceRefresh }
+        );
         setData(payload);
 
         setSelectedBranch((prev) => {
@@ -382,13 +648,19 @@ export function DailySalesWorkspace({
           }
           return payload.branches[0]?.branch_code ?? user.branch_code ?? "";
         });
-      } catch {
-        setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
+      } catch (err) {
+        setBanner({
+          type: "error",
+          text:
+            err instanceof Error
+              ? err.message
+              : "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้",
+        });
       } finally {
         setLoading(false);
       }
     },
-    [isBranchLocked, user.branch_code, user.id]
+    [initialData?.date, initialDate, isBranchLocked, user.branch_code, user.id]
   );
 
   useEffect(() => {
@@ -446,20 +718,19 @@ export function DailySalesWorkspace({
     setIsEditing(false);
   }, [data, selectedBranch, selectedShift, entryMap]);
 
-  function handleDraftChange(
-    rowId: string,
-    field: "val1" | "val2",
-    value: string
-  ) {
-    setDraft((prev) => ({
-      ...prev,
-      [rowId]: {
-        val1: prev[rowId]?.val1 ?? "",
-        val2: prev[rowId]?.val2 ?? "",
-        [field]: value,
-      },
-    }));
-  }
+  const handleDraftChange = useCallback(
+    (rowId: string, field: "val1" | "val2", value: string) => {
+      setDraft((prev) => ({
+        ...prev,
+        [rowId]: {
+          val1: prev[rowId]?.val1 ?? "",
+          val2: prev[rowId]?.val2 ?? "",
+          [field]: value,
+        },
+      }));
+    },
+    []
+  );
 
   async function handleSaveShift(isUpdateMode: boolean) {
     if (!data || !selectedBranch) return;
@@ -525,7 +796,7 @@ export function DailySalesWorkspace({
     setShowRowModal(true);
   }
 
-  function openEditRowModal(row: ProductRow) {
+  const openEditRowModal = useCallback((row: ProductRow) => {
     const units = [row.unit1, row.unit2].filter(Boolean);
     setEditingRow(row);
     setRowFormName(row.name);
@@ -533,7 +804,7 @@ export function DailySalesWorkspace({
     setRowFormUseBaht(units.includes("บาท"));
     setRowFormCarryOver(row.carry_over);
     setShowRowModal(true);
-  }
+  }, []);
 
   async function handleSaveCustomRow(e: React.FormEvent) {
     e.preventDefault();
@@ -603,35 +874,38 @@ export function DailySalesWorkspace({
     }
   }
 
-  async function handleDeleteRow(row: ProductRow) {
-    const confirmed = window.confirm(
-      `ต้องการลบแถว "${row.name}" ออกจากวันที่ ${date} ใช่หรือไม่?\n\nหมายเหตุ: ข้อมูลของวันก่อนหน้าจะไม่หาย`
-    );
-    if (!confirmed) return;
-
-    setBanner(null);
-    try {
-      const res = await fetch(
-        `/api/rows/${encodeURIComponent(row.id)}?date=${encodeURIComponent(date)}`,
-        { method: "DELETE" }
+  const handleDeleteRow = useCallback(
+    async (row: ProductRow) => {
+      const confirmed = window.confirm(
+        `ต้องการลบแถว "${row.name}" ออกจากวันที่ ${date} ใช่หรือไม่?\n\nหมายเหตุ: ข้อมูลของวันก่อนหน้าจะไม่หาย`
       );
-      const json = await res.json();
-      if (!res.ok) {
-        setBanner({ type: "error", text: json.error ?? "ลบแถวไม่สำเร็จ" });
-        return;
+      if (!confirmed) return;
+
+      setBanner(null);
+      try {
+        const res = await fetch(
+          `/api/rows/${encodeURIComponent(row.id)}?date=${encodeURIComponent(date)}`,
+          { method: "DELETE" }
+        );
+        const json = await res.json();
+        if (!res.ok) {
+          setBanner({ type: "error", text: json.error ?? "ลบแถวไม่สำเร็จ" });
+          return;
+        }
+        setBanner({
+          type: "info",
+          text: `ลบแถว "${row.name}" จากวันที่ ${date} แล้ว (ข้อมูลวันก่อนหน้ายังอยู่ครบ)`,
+        });
+        invalidateClientCache("daily:");
+        invalidateClientCache("charts:");
+        invalidateClientCache("sheet:");
+        await loadDailyData(date, true);
+      } catch {
+        setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
       }
-      setBanner({
-        type: "info",
-        text: `ลบแถว "${row.name}" จากวันที่ ${date} แล้ว (ข้อมูลวันก่อนหน้ายังอยู่ครบ)`,
-      });
-      invalidateClientCache("daily:");
-      invalidateClientCache("charts:");
-      invalidateClientCache("sheet:");
-      await loadDailyData(date, true);
-    } catch {
-      setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
-    }
-  }
+    },
+    [date, loadDailyData]
+  );
 
   const submissionSet = useMemo(() => {
     const set = new Set<string>();
@@ -888,88 +1162,17 @@ export function DailySalesWorkspace({
             {/* Mobile Card Layout (prevents narrow table columns from clipping typed numbers) */}
             <div className="md:hidden space-y-3">
               {fixedRows.map((row, idx) => (
-                <div
+                <MobileEntryRowCard
                   key={row.id}
-                  className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-xs font-mono text-slate-400 shrink-0">
-                        {idx + 1}.
-                      </span>
-                      <span className="font-semibold text-sm text-slate-900 truncate">
-                        {row.name}
-                      </span>
-                    </div>
-                    <span
-                      className="inline-flex items-center justify-center text-slate-500 bg-slate-100 p-1.5 rounded-full shrink-0"
-                      title="แถวมาตรฐานไม่สามารถลบได้"
-                      aria-label="แถวมาตรฐานไม่สามารถลบได้"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-
-                  <div
-                    className={
-                      row.value_count === 2
-                        ? "grid grid-cols-2 gap-2.5"
-                        : "grid grid-cols-1"
-                    }
-                  >
-                    <div
-                      className={`flex items-center rounded-lg border overflow-hidden ${
-                        isLocked
-                          ? "border-slate-200 bg-slate-100"
-                          : "border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500"
-                      }`}
-                    >
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        step="any"
-                        disabled={isLocked}
-                        placeholder="ยังไม่กรอก"
-                        aria-label={`${row.name} (${row.unit1})`}
-                        value={draft[row.id]?.val1 ?? ""}
-                        onChange={(e) =>
-                          handleDraftChange(row.id, "val1", e.target.value)
-                        }
-                        className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
-                      />
-                      <span className="shrink-0 px-2.5 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
-                        {row.unit1}
-                      </span>
-                    </div>
-
-                    {row.value_count === 2 && (
-                      <div
-                        className={`flex items-center rounded-lg border overflow-hidden ${
-                          isLocked
-                            ? "border-slate-200 bg-slate-100"
-                            : "border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500"
-                        }`}
-                      >
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          step="any"
-                          disabled={isLocked}
-                          placeholder="ยังไม่กรอก"
-                          aria-label={`${row.name} (${row.unit2})`}
-                          value={draft[row.id]?.val2 ?? ""}
-                          onChange={(e) =>
-                            handleDraftChange(row.id, "val2", e.target.value)
-                          }
-                          className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
-                        />
-                        <span className="shrink-0 px-2.5 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
-                          {row.unit2}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                  row={row}
+                  displayIndex={idx + 1}
+                  val1={draft[row.id]?.val1 ?? ""}
+                  val2={draft[row.id]?.val2 ?? ""}
+                  isLocked={isLocked}
+                  onChange={handleDraftChange}
+                  onEdit={openEditRowModal}
+                  onDelete={handleDeleteRow}
+                />
               ))}
 
               {customRows.length > 0 && (
@@ -979,108 +1182,17 @@ export function DailySalesWorkspace({
               )}
 
               {customRows.map((row, idx) => (
-                <div
+                <MobileEntryRowCard
                   key={row.id}
-                  className="rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 space-y-2.5"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono text-amber-700/80 shrink-0">
-                          {fixedRows.length + idx + 1}.
-                        </span>
-                        <span className="font-semibold text-sm text-slate-900">
-                          {row.name}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-amber-800/80 mt-0.5 pl-5">
-                        {row.carry_over
-                          ? "เก็บไว้สำหรับวันถัดไป"
-                          : "เฉพาะวันนี้เท่านั้น"}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openEditRowModal(row)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 hover:bg-amber-200/60 px-2 py-1 rounded-lg transition-colors cursor-pointer"
-                        title="แก้ไขรูปแบบแถวสินค้า"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        แก้ไข
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRow(row)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
-                        title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        ลบ
-                      </button>
-                    </div>
-                  </div>
-
-                  <div
-                    className={
-                      row.value_count === 2
-                        ? "grid grid-cols-2 gap-2.5"
-                        : "grid grid-cols-1"
-                    }
-                  >
-                    <div
-                      className={`flex items-center rounded-lg border overflow-hidden ${
-                        isLocked
-                          ? "border-slate-200 bg-slate-100"
-                          : "border-amber-300 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
-                      }`}
-                    >
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        step="any"
-                        disabled={isLocked}
-                        placeholder="ยังไม่กรอก"
-                        aria-label={`${row.name} (${row.unit1})`}
-                        value={draft[row.id]?.val1 ?? ""}
-                        onChange={(e) =>
-                          handleDraftChange(row.id, "val1", e.target.value)
-                        }
-                        className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
-                      />
-                      <span className="shrink-0 px-2.5 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
-                        {row.unit1}
-                      </span>
-                    </div>
-
-                    {row.value_count === 2 && (
-                      <div
-                        className={`flex items-center rounded-lg border overflow-hidden ${
-                          isLocked
-                            ? "border-slate-200 bg-slate-100"
-                            : "border-amber-300 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
-                        }`}
-                      >
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          step="any"
-                          disabled={isLocked}
-                          placeholder="ยังไม่กรอก"
-                          aria-label={`${row.name} (${row.unit2})`}
-                          value={draft[row.id]?.val2 ?? ""}
-                          onChange={(e) =>
-                            handleDraftChange(row.id, "val2", e.target.value)
-                          }
-                          className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
-                        />
-                        <span className="shrink-0 px-2.5 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
-                          {row.unit2}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                  row={row}
+                  displayIndex={fixedRows.length + idx + 1}
+                  val1={draft[row.id]?.val1 ?? ""}
+                  val2={draft[row.id]?.val2 ?? ""}
+                  isLocked={isLocked}
+                  onChange={handleDraftChange}
+                  onEdit={openEditRowModal}
+                  onDelete={handleDeleteRow}
+                />
               ))}
             </div>
 
@@ -1106,80 +1218,17 @@ export function DailySalesWorkspace({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {fixedRows.map((row, idx) => (
-                    <tr
+                    <DesktopEntryRow
                       key={row.id}
-                      className="bg-white hover:bg-slate-50/80 transition-colors"
-                    >
-                      <td className="py-2.5 px-3 text-slate-400 tabular-nums text-xs">
-                        {idx + 1}
-                      </td>
-                      <td className="py-2.5 px-3 font-semibold text-slate-900">
-                        {row.name}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div
-                          className={`flex items-center rounded-lg border overflow-hidden ${
-                            isLocked
-                              ? "border-slate-200 bg-slate-100"
-                              : "border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500"
-                          }`}
-                        >
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            step="any"
-                            disabled={isLocked}
-                            placeholder="ยังไม่กรอก"
-                            value={draft[row.id]?.val1 ?? ""}
-                            onChange={(e) =>
-                              handleDraftChange(row.id, "val1", e.target.value)
-                            }
-                            className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
-                          />
-                          <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
-                            {row.unit1}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3">
-                        {row.value_count === 2 ? (
-                          <div
-                            className={`flex items-center rounded-lg border overflow-hidden ${
-                              isLocked
-                                ? "border-slate-200 bg-slate-100"
-                                : "border-slate-300 bg-white focus-within:ring-2 focus-within:ring-emerald-500 focus-within:border-emerald-500"
-                            }`}
-                          >
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              step="any"
-                              disabled={isLocked}
-                              placeholder="ยังไม่กรอก"
-                              value={draft[row.id]?.val2 ?? ""}
-                              onChange={(e) =>
-                                handleDraftChange(row.id, "val2", e.target.value)
-                              }
-                              className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
-                            />
-                            <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
-                              {row.unit2}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-300 px-2">—</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <span
-                          className="inline-flex items-center justify-center text-slate-500 bg-slate-100 p-1.5 rounded-full shrink-0"
-                          title="แถวมาตรฐานไม่สามารถลบได้"
-                          aria-label="แถวมาตรฐานไม่สามารถลบได้"
-                        >
-                          <Lock className="w-3.5 h-3.5" />
-                        </span>
-                      </td>
-                    </tr>
+                      row={row}
+                      displayIndex={idx + 1}
+                      val1={draft[row.id]?.val1 ?? ""}
+                      val2={draft[row.id]?.val2 ?? ""}
+                      isLocked={isLocked}
+                      onChange={handleDraftChange}
+                      onEdit={openEditRowModal}
+                      onDelete={handleDeleteRow}
+                    />
                   ))}
 
                   {customRows.length > 0 && (
@@ -1194,98 +1243,17 @@ export function DailySalesWorkspace({
                   )}
 
                   {customRows.map((row, idx) => (
-                    <tr
+                    <DesktopEntryRow
                       key={row.id}
-                      className="bg-amber-50/80 hover:bg-amber-100/60 transition-colors"
-                    >
-                      <td className="py-2.5 px-3 text-amber-700/80 tabular-nums text-xs">
-                        {fixedRows.length + idx + 1}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-semibold text-slate-900">
-                          {row.name}
-                        </div>
-                        <div className="text-[11px] text-amber-800/80">
-                          {row.carry_over ? "เก็บไว้สำหรับวันถัดไป" : "เฉพาะวันนี้เท่านั้น"}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div
-                          className={`flex items-center rounded-lg border overflow-hidden ${
-                            isLocked
-                              ? "border-slate-200 bg-slate-100"
-                              : "border-amber-300/90 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
-                          }`}
-                        >
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            step="any"
-                            disabled={isLocked}
-                            placeholder="ยังไม่กรอก"
-                            value={draft[row.id]?.val1 ?? ""}
-                            onChange={(e) =>
-                              handleDraftChange(row.id, "val1", e.target.value)
-                            }
-                            className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
-                          />
-                          <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
-                            {row.unit1}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3">
-                        {row.value_count === 2 ? (
-                          <div
-                            className={`flex items-center rounded-lg border overflow-hidden ${
-                              isLocked
-                                ? "border-slate-200 bg-slate-100"
-                                : "border-amber-300/90 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
-                            }`}
-                          >
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              step="any"
-                              disabled={isLocked}
-                              placeholder="ยังไม่กรอก"
-                              value={draft[row.id]?.val2 ?? ""}
-                              onChange={(e) =>
-                                handleDraftChange(row.id, "val2", e.target.value)
-                              }
-                              className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
-                            />
-                            <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
-                              {row.unit2}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-300 px-2">—</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => openEditRowModal(row)}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 hover:bg-amber-200/60 px-2 py-1 rounded-lg transition-colors cursor-pointer"
-                            title="แก้ไขรูปแบบแถวสินค้า"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            แก้ไข
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteRow(row)}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
-                            title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            ลบ
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                      row={row}
+                      displayIndex={fixedRows.length + idx + 1}
+                      val1={draft[row.id]?.val1 ?? ""}
+                      val2={draft[row.id]?.val2 ?? ""}
+                      isLocked={isLocked}
+                      onChange={handleDraftChange}
+                      onEdit={openEditRowModal}
+                      onDelete={handleDeleteRow}
+                    />
                   ))}
                 </tbody>
               </table>

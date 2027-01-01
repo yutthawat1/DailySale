@@ -18,7 +18,11 @@ import {
   formatThaiDateShort,
   getBangkokToday,
 } from "@/lib/constants";
-import { getClientCache, setClientCache } from "@/lib/client-cache";
+import {
+  fetchJsonCached,
+  getClientCache,
+  setClientCache,
+} from "@/lib/client-cache";
 import {
   buildDailyBranchTableMatrix,
   formatRowUnit,
@@ -68,55 +72,41 @@ export function GoogleSheetWorkspace({
 
   const loadSheet = useCallback(async (targetDate: string, forceRefresh = false) => {
     const cacheKey = `sheet:${user.role}:${targetDate}`;
+    const ttlMs = targetDate < today ? 600_000 : 45_000;
     if (!forceRefresh) {
-      const cached = getClientCache<SheetPayload>(cacheKey, 30_000);
+      const cached = getClientCache<SheetPayload>(cacheKey, ttlMs);
       if (cached) {
         setData(cached);
         setLoading(false);
-      } else {
-        setLoading(true);
+        setNotice(null);
+        return;
       }
+      setLoading(true);
     }
     setNotice(null);
     try {
-      const res = await fetch(
+      const payload = await fetchJsonCached<SheetPayload>(
+        cacheKey,
         `/api/sheet?date=${encodeURIComponent(targetDate)}`,
-        { cache: "no-store" }
+        { ttlMs, forceRefresh }
       );
-      const json = await res.json();
-      if (!res.ok) {
-        setNotice({ type: "error", text: json.error ?? "โหลดข้อมูลตารางไม่สำเร็จ" });
-        return;
-      }
-      const payload = json as SheetPayload;
-      setClientCache(cacheKey, payload);
       setData(payload);
-    } catch {
-      setNotice({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
+    } catch (err) {
+      setNotice({
+        type: "error",
+        text:
+          err instanceof Error ? err.message : "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้",
+      });
     } finally {
       setLoading(false);
     }
-  }, [user.role]);
+  }, [today, user.role]);
 
   useEffect(() => {
     if (initialData) {
       setClientCache(`sheet:${user.role}:${initialData.date}`, initialData);
     }
-    const yesterday = addDays(today, -1);
-    const cacheKey = `sheet:${user.role}:${yesterday}`;
-    if (getClientCache<SheetPayload>(cacheKey, 30_000)) return;
-    const timer = window.setTimeout(() => {
-      fetch(`/api/sheet?date=${encodeURIComponent(yesterday)}`, {
-        cache: "no-store",
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((payload) => {
-          if (payload) setClientCache(cacheKey, payload as SheetPayload);
-        })
-        .catch(() => {});
-    }, 600);
-    return () => window.clearTimeout(timer);
-  }, [initialData, today, user.role]);
+  }, [initialData, user.role]);
 
   useEffect(() => {
     if (skipInitialFetch.current) {

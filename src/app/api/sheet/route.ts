@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-error";
 import { getBangkokToday, isValidDateStr } from "@/lib/constants";
 import { AppError, getRepo } from "@/lib/db";
+import { jsonWithEtag } from "@/lib/http-cache";
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
 
     const repo = getRepo();
     const payload = await repo.getSheetData(dateParam, user);
-    return NextResponse.json(payload);
+    return jsonWithEtag(request, payload);
   } catch (err) {
     return handleApiError(err);
   }

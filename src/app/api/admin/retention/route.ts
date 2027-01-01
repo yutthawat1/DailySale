@@ -6,6 +6,7 @@ import {
   DEFAULT_RETENTION_DAYS,
 } from "@/lib/constants";
 import { AppError, getRepo } from "@/lib/db";
+import { jsonWithEtag } from "@/lib/http-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
     const retentionDays = parseAllowedRetentionDays(searchParams.get("days"));
     const repo = getRepo();
     const preview = await repo.getRetentionPreview(retentionDays);
-    return NextResponse.json({ preview });
+    return jsonWithEtag(request, { preview });
   } catch (err) {
     return handleApiError(err);
   }

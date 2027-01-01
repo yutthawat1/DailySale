@@ -73,7 +73,7 @@ export interface SalesEntry {
   row_id: string;
   val1: number | null;
   val2: number | null;
-  updated_at: string;
+  updated_at?: string;
 }
 
 export interface EntryInput {

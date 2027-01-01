@@ -15,9 +15,10 @@ function getStore(): Map<string, CacheEntry<unknown>> {
 }
 
 export const CACHE_TTL = {
-  USER_MS: 30_000,
-  META_MS: 60_000,
-  DATA_MS: 15_000,
+  USER_MS: 120_000,
+  META_MS: 300_000,
+  DATA_MS: 60_000,
+  HISTORICAL_DATA_MS: 600_000,
 } as const;
 
 export const CACHE_KEYS = {

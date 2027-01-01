@@ -924,10 +924,13 @@ export const supabaseRepo: DataRepository = {
     }
 
     const codes = visibleBranches.map((b) => b.branch_code);
+    const today = getBangkokToday();
+    const dailyTtl =
+      date < today ? CACHE_TTL.HISTORICAL_DATA_MS : CACHE_TTL.DATA_MS;
     if (codes.length === 0) {
       const { data: overrides, error: ovErr } = await supabase
         .from("daily_sheet_rows")
-        .select("*")
+        .select("sale_date, row_id, is_deleted, sort_order")
         .eq("sale_date", date);
       if (ovErr) throw new AppError(ovErr.message, 500);
       return {
@@ -946,7 +949,10 @@ export const supabaseRepo: DataRepository = {
       { data: submissions, error: subErr },
       { data: entries, error: entErr },
     ] = await Promise.all([
-      supabase.from("daily_sheet_rows").select("*").eq("sale_date", date),
+      supabase
+        .from("daily_sheet_rows")
+        .select("sale_date, row_id, is_deleted, sort_order")
+        .eq("sale_date", date),
       supabase
         .from("shift_submissions")
         .select("*")
@@ -954,7 +960,7 @@ export const supabaseRepo: DataRepository = {
         .in("branch_code", codes),
       supabase
         .from("sales_entries")
-        .select("*")
+        .select("sale_date, branch_code, shift, row_id, val1, val2")
         .eq("sale_date", date)
         .in("branch_code", codes),
     ]);
@@ -971,17 +977,20 @@ export const supabaseRepo: DataRepository = {
       supabase,
       (submissions ?? []) as ShiftSubmission[]
     );
+    const compactEntries = ((entries ?? []) as SalesEntry[]).filter(
+      (e) => e.val1 !== null || e.val2 !== null
+    );
 
     const payload: DailySalesPayload = {
       date,
       rows,
       branches: visibleBranches,
       submissions: namedSubs,
-      entries: (entries ?? []) as SalesEntry[],
+      entries: compactEntries,
       viewerRole: viewer.role,
       viewerBranch: viewer.branch_code,
     };
-    return setCached(cacheKey, payload, CACHE_TTL.DATA_MS);
+    return setCached(cacheKey, payload, dailyTtl);
   },
 
   async submitShift(input: {
@@ -1207,10 +1216,13 @@ export const supabaseRepo: DataRepository = {
       ] = await Promise.all([
         this.listBranches(),
         getAllProductRowsCached(supabase),
-        supabase.from("daily_sheet_rows").select("*").eq("sale_date", safeEndDate),
+        supabase
+          .from("daily_sheet_rows")
+          .select("sale_date, row_id, is_deleted, sort_order")
+          .eq("sale_date", safeEndDate),
         supabase
           .from("sales_entries")
-          .select("*")
+          .select("sale_date, branch_code, shift, row_id, val1, val2")
           .eq("sale_date", safeEndDate),
         startDate < safeEndDate
           ? supabase
@@ -1235,7 +1247,9 @@ export const supabaseRepo: DataRepository = {
         (overrides ?? []) as DailySheetRow[],
         safeEndDate
       );
-      const dateEntries = (dateEntriesRaw ?? []) as SalesEntry[];
+      const dateEntries = ((dateEntriesRaw ?? []) as SalesEntry[]).filter(
+        (e) => e.val1 !== null || e.val2 !== null
+      );
       const dateSubs = new Set(
         ((dateSubsRaw ?? []) as { branch_code: string; shift: string }[]).map(
           (s) => `${s.branch_code}:${s.shift}`
@@ -1270,7 +1284,7 @@ export const supabaseRepo: DataRepository = {
           dateSubs,
           trendMap,
         },
-        CACHE_TTL.DATA_MS
+        safeEndDate < today ? CACHE_TTL.HISTORICAL_DATA_MS : CACHE_TTL.DATA_MS
       );
     }
 
@@ -1434,9 +1448,15 @@ export const supabaseRepo: DataRepository = {
     ] = await Promise.all([
       this.listBranches(),
       getAllProductRowsCached(supabase),
-      supabase.from("daily_sheet_rows").select("*").eq("sale_date", date),
+      supabase
+        .from("daily_sheet_rows")
+        .select("sale_date, row_id, is_deleted, sort_order")
+        .eq("sale_date", date),
       supabase.from("shift_submissions").select("*").eq("sale_date", date),
-      supabase.from("sales_entries").select("*").eq("sale_date", date),
+      supabase
+        .from("sales_entries")
+        .select("sale_date, branch_code, shift, row_id, val1, val2")
+        .eq("sale_date", date),
     ]);
     if (ovErr) throw new AppError(ovErr.message, 500);
     if (subErr) throw new AppError(subErr.message, 500);
@@ -1468,12 +1488,18 @@ export const supabaseRepo: DataRepository = {
       branches,
       rows,
       submissions: namedSubs,
-      entries: (entries ?? []) as SalesEntry[],
+      entries: ((entries ?? []) as SalesEntry[]).filter(
+        (e) => e.val1 !== null || e.val2 !== null
+      ),
       availableDates,
       maxHistoryDays: null,
       googleSheetsConfigured,
     };
-    setCached(cacheKey, payload, CACHE_TTL.DATA_MS);
+    setCached(
+      cacheKey,
+      payload,
+      date < today ? CACHE_TTL.HISTORICAL_DATA_MS : CACHE_TTL.DATA_MS
+    );
     return {
       ...payload,
       availableDates: payload.availableDates.slice(0, visibleDaysCount),

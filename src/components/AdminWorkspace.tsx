@@ -26,6 +26,10 @@ import {
   roleLabel,
 } from "@/lib/constants";
 import { AdminTableSkeleton } from "@/components/Skeletons";
+import {
+  fetchJsonCached,
+  invalidateClientCache,
+} from "@/lib/client-cache";
 import type {
   Branch,
   RetentionCleanupPreview,
@@ -83,23 +87,28 @@ export function AdminWorkspace({
   const [newBranchName, setNewBranchName] = useState("");
   const [addingBranch, setAddingBranch] = useState(false);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceRefresh = false) => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/users", { cache: "no-store" });
-      const json = await res.json();
-      if (!res.ok) {
-        setBanner({ type: "error", text: json.error ?? "โหลดข้อมูลไม่สำเร็จ" });
-        return;
-      }
+      const json = await fetchJsonCached<{
+        users?: UserProfile[];
+        branches?: Branch[];
+      }>(`admin:users:${currentAdmin.role}:${currentAdmin.branch_code ?? "all"}`, "/api/admin/users", {
+        ttlMs: 30_000,
+        forceRefresh,
+      });
       setUsers(json.users ?? []);
       setBranches(json.branches ?? []);
-    } catch {
-      setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text:
+          err instanceof Error ? err.message : "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้",
+      });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [currentAdmin.branch_code, currentAdmin.role]);
 
   useEffect(() => {
     if (skipInitialFetch.current) {
@@ -109,27 +118,28 @@ export function AdminWorkspace({
     loadData();
   }, [loadData]);
 
-  const loadRetentionPreview = useCallback(async (days: 365 | 730) => {
-    setRetentionLoading(true);
-    try {
-      const res = await fetch(`/api/admin/retention?days=${days}`, {
-        cache: "no-store",
-      });
-      const json = await res.json();
-      if (!res.ok) {
+  const loadRetentionPreview = useCallback(
+    async (days: 365 | 730, forceRefresh = false) => {
+      setRetentionLoading(true);
+      try {
+        const json = await fetchJsonCached<{ preview?: RetentionCleanupPreview }>(
+          `admin:retention:${days}`,
+          `/api/admin/retention?days=${days}`,
+          { ttlMs: 30_000, forceRefresh }
+        );
+        setRetentionPreview(json.preview ?? null);
+      } catch (err) {
         setBanner({
           type: "error",
-          text: json.error ?? "โหลดสรุปข้อมูลเก่าไม่สำเร็จ",
+          text:
+            err instanceof Error ? err.message : "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้",
         });
-        return;
+      } finally {
+        setRetentionLoading(false);
       }
-      setRetentionPreview(json.preview ?? null);
-    } catch {
-      setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
-    } finally {
-      setRetentionLoading(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     if (isAdmin && tab === "retention") {
@@ -164,6 +174,10 @@ export function AdminWorkspace({
         return;
       }
       setRetentionPreview(json.preview ?? null);
+      invalidateClientCache("admin:");
+      invalidateClientCache("daily:");
+      invalidateClientCache("charts:");
+      invalidateClientCache("sheet:");
       setBanner({
         type: "success",
         text: `ลบข้อมูลเก่ากว่า ${yearsLabel} เรียบร้อยแล้ว (${(
@@ -253,7 +267,8 @@ export function AdminWorkspace({
           ? `แก้ไขข้อมูล "${json.user.full_name}" เรียบร้อยแล้ว`
           : `เพิ่มผู้ใช้งาน "${json.user.full_name}" (${json.user.position}) เรียบร้อยแล้ว`,
       });
-      await loadData();
+      invalidateClientCache("admin:");
+      await loadData(true);
     } catch {
       setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
     } finally {
@@ -281,7 +296,8 @@ export function AdminWorkspace({
       type: "success",
       text: `${action}บัญชี "${user.full_name}" เรียบร้อยแล้ว`,
     });
-    await loadData();
+    invalidateClientCache("admin:");
+    await loadData(true);
   }
 
   async function handleDeleteUser(user: UserProfile) {
@@ -302,7 +318,8 @@ export function AdminWorkspace({
       return;
     }
     setBanner({ type: "success", text: `ลบบัญชี "${user.full_name}" แล้ว` });
-    await loadData();
+    invalidateClientCache("admin:");
+    await loadData(true);
   }
 
   async function handleAddBranch(e: React.FormEvent) {
@@ -330,7 +347,8 @@ export function AdminWorkspace({
         type: "success",
         text: `บันทึกสาขา ${json.branch.branch_code} เรียบร้อยแล้ว`,
       });
-      await loadData();
+      invalidateClientCache("admin:");
+      await loadData(true);
     } finally {
       setAddingBranch(false);
     }
@@ -348,7 +366,8 @@ export function AdminWorkspace({
       return;
     }
     setBanner({ type: "success", text: `ลบสาขา ${code} แล้ว` });
-    await loadData();
+    invalidateClientCache("admin:");
+    await loadData(true);
   }
 
   return (
@@ -815,7 +834,7 @@ export function AdminWorkspace({
             </div>
             <button
               type="button"
-              onClick={() => loadRetentionPreview(retentionDays)}
+              onClick={() => loadRetentionPreview(retentionDays, true)}
               disabled={retentionLoading || retentionRunning}
               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 cursor-pointer disabled:opacity-60 shrink-0"
             >

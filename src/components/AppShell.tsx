@@ -91,7 +91,7 @@ export function AppShell({ user, isDemoMode, children }: AppShellProps) {
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-xs">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
-            <Link href="/" className="shrink-0 hover:opacity-90 transition-opacity">
+            <Link href="/" prefetch={false} className="shrink-0 hover:opacity-90 transition-opacity">
               <AppLogo size="sm" variant="light" />
             </Link>
 
@@ -103,6 +103,7 @@ export function AppShell({ user, isDemoMode, children }: AppShellProps) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={false}
                     className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors ${
                       active
                         ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
@@ -173,6 +174,7 @@ export function AppShell({ user, isDemoMode, children }: AppShellProps) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={false}
                   onClick={() => setMobileOpen(false)}
                   className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium ${
                     active
