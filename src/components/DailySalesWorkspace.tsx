@@ -765,7 +765,15 @@ export function DailySalesWorkspace({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddRow(true)}
+              className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              เพิ่มแถวสินค้า
+            </button>
             {currentSubmission && !isEditing && (
               <button
                 type="button"
@@ -1183,14 +1191,6 @@ export function DailySalesWorkspace({
                   : "ตรวจสอบตัวเลขให้ครบถ้วนแล้วกดปุ่มบันทึกด้านขวามือ"}
             </p>
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowAddRow(true)}
-                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-sm font-semibold transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                เพิ่มแถวสินค้า
-              </button>
               {!currentSubmission && (
                 <button
                   type="button"
