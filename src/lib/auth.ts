@@ -84,3 +84,33 @@ export async function requireRole(allowedRoles: UserRole[]): Promise<UserProfile
   }
   return user;
 }
+
+export async function createDemoResetToken(user: UserProfile): Promise<string> {
+  return new SignJWT({
+    sub: user.id,
+    email: user.email,
+    purpose: "password_reset",
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("15m")
+    .sign(JWT_SECRET);
+}
+
+export async function verifyDemoResetToken(
+  token: string
+): Promise<{ userId: string; email: string } | null> {
+  try {
+    const { payload } = await jwtVerify(token, JWT_SECRET);
+    if (
+      payload.purpose !== "password_reset" ||
+      typeof payload.sub !== "string" ||
+      typeof payload.email !== "string"
+    ) {
+      return null;
+    }
+    return { userId: payload.sub, email: payload.email };
+  } catch {
+    return null;
+  }
+}

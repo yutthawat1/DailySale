@@ -12,12 +12,16 @@ import type { UserPosition } from "@/lib/types";
 
 export async function GET() {
   try {
-    const actor = await requireRole(["admin", "mg"]);
+    const actor = await requireRole(["admin", "fc", "mg"]);
     const repo = getRepo();
     const [allUsers, allBranches] = await Promise.all([
       repo.listUsers(),
       repo.listBranches(),
     ]);
+    if (actor.role === "fc") {
+      const users = allUsers.filter((u) => u.role === "mg");
+      return NextResponse.json({ users, branches: [] });
+    }
     if (actor.role === "mg") {
       const users = allUsers.filter(
         (u) =>

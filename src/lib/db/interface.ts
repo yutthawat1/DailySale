@@ -60,6 +60,16 @@ export interface DataRepository {
   createUser(input: CreateUserInput): Promise<UserProfile>;
   updateUser(id: string, input: UpdateUserInput): Promise<UserProfile>;
   deleteUser(id: string): Promise<void>;
+  requestPasswordReset(
+    email: string,
+    redirectTo: string
+  ): Promise<{ mode: "email" | "demo"; demoResetUrl?: string }>;
+  completePasswordReset(input: {
+    access_token?: string;
+    token_hash?: string;
+    demo_token?: string;
+    new_password: string;
+  }): Promise<{ email: string }>;
 
   // Branches
   listBranches(): Promise<Branch[]>;

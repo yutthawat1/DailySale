@@ -254,6 +254,17 @@ CREATE POLICY "profiles_update_mg_branch" ON public.profiles
     AND role NOT IN ('admin', 'fc')
   );
 
+DROP POLICY IF EXISTS "profiles_update_fc_mg" ON public.profiles;
+CREATE POLICY "profiles_update_fc_mg" ON public.profiles
+  FOR UPDATE USING (
+    public.current_user_role() = 'fc'
+    AND role = 'mg'
+  )
+  WITH CHECK (
+    public.current_user_role() = 'fc'
+    AND role = 'mg'
+  );
+
 DROP POLICY IF EXISTS "profiles_manage_admin" ON public.profiles;
 CREATE POLICY "profiles_manage_admin" ON public.profiles
   FOR ALL USING (public.current_user_role() = 'admin')

@@ -33,6 +33,7 @@ export function AdminWorkspace({
   initialBranches,
 }: AdminWorkspaceProps) {
   const isAdmin = currentAdmin.role === "admin";
+  const isFc = currentAdmin.role === "fc";
   const isMg = currentAdmin.role === "mg";
   const [tab, setTab] = useState<"users" | "branches">("users");
   const [users, setUsers] = useState<UserProfile[]>(initialUsers ?? []);
@@ -267,7 +268,7 @@ export function AdminWorkspace({
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           <div
             className={`w-10 h-10 rounded-xl text-white flex items-center justify-center shadow-xs shrink-0 ${
-              isAdmin ? "bg-rose-600" : "bg-indigo-600"
+              isAdmin ? "bg-rose-600" : isFc ? "bg-amber-600" : "bg-indigo-600"
             }`}
           >
             <ShieldCheck className="w-5 h-5" />
@@ -276,12 +277,16 @@ export function AdminWorkspace({
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">
               {isAdmin
                 ? "จัดการผู้ใช้งานและสาขา (Admin)"
-                : `จัดการผู้ใช้งานสาขา ${currentAdmin.branch_code ?? "—"} (MG)`}
+                : isFc
+                  ? "จัดการผู้ใช้งานระดับ MG (FC)"
+                  : `จัดการผู้ใช้งานสาขา ${currentAdmin.branch_code ?? "—"} (MG)`}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               {isAdmin
                 ? "เพิ่ม ลบ แบน แก้ไขข้อมูลผู้ใช้ทุกคน และสามารถเพิ่ม FC ได้มากกว่า 1 คน"
-                : "เพิ่ม แก้ไข และแบนผู้ใช้งานในสาขาของตนเองได้ (ไม่สามารถลบบัญชีผู้ใช้ได้)"}
+                : isFc
+                  ? "ดูรายชื่อผู้จัดการร้าน (MG) ทุกสาขา และแบน/ปลดแบนบัญชีได้เท่านั้น"
+                  : "เพิ่ม แก้ไข และแบนผู้ใช้งานในสาขาของตนเองได้ (ไม่สามารถลบบัญชีผู้ใช้ได้)"}
             </p>
           </div>
         </div>
@@ -350,31 +355,35 @@ export function AdminWorkspace({
                   className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
-              <select
-                value={roleFilter}
-                onChange={(e) =>
-                  setRoleFilter(
-                    e.target.value as "all" | "admin" | "fc" | "mg" | "user"
-                  )
-                }
-                className="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-300 text-base sm:text-sm font-medium text-slate-900 bg-white cursor-pointer"
-              >
-                <option value="all">ทุกสิทธิ์</option>
-                {isAdmin && <option value="admin">Admin</option>}
-                {isAdmin && <option value="fc">FC</option>}
-                <option value="mg">MG</option>
-                <option value="user">ผู้ใช้งานปกติ</option>
-              </select>
+              {!isFc && (
+                <select
+                  value={roleFilter}
+                  onChange={(e) =>
+                    setRoleFilter(
+                      e.target.value as "all" | "admin" | "fc" | "mg" | "user"
+                    )
+                  }
+                  className="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-300 text-base sm:text-sm font-medium text-slate-900 bg-white cursor-pointer"
+                >
+                  <option value="all">ทุกสิทธิ์</option>
+                  {isAdmin && <option value="admin">Admin</option>}
+                  {isAdmin && <option value="fc">FC</option>}
+                  <option value="mg">MG</option>
+                  <option value="user">ผู้ใช้งานปกติ</option>
+                </select>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer shrink-0"
-            >
-              <UserPlus className="w-4 h-4" />
-              {isAdmin ? "เพิ่มผู้ใช้ / เพิ่ม FC" : "เพิ่มผู้ใช้ในสาขา"}
-            </button>
+            {!isFc && (
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer shrink-0"
+              >
+                <UserPlus className="w-4 h-4" />
+                {isAdmin ? "เพิ่มผู้ใช้ / เพิ่ม FC" : "เพิ่มผู้ใช้ในสาขา"}
+              </button>
+            )}
           </div>
 
           {loading ? (
@@ -444,14 +453,16 @@ export function AdminWorkspace({
                         </div>
 
                         <div className="flex items-center gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(u)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            แก้ไข
-                          </button>
+                          {!isFc && (
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(u)}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              แก้ไข
+                            </button>
+                          )}
                           {!isSelf && (
                             <>
                               <button
@@ -560,14 +571,16 @@ export function AdminWorkspace({
                             </td>
                             <td className="py-3 px-4">
                               <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditModal(u)}
-                                  className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
-                                  title="แก้ไขข้อมูล"
-                                >
-                                  <Edit3 className="w-4 h-4" />
-                                </button>
+                                {!isFc && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditModal(u)}
+                                    className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                                    title="แก้ไขข้อมูล"
+                                  >
+                                    <Edit3 className="w-4 h-4" />
+                                  </button>
+                                )}
                                 {!isSelf && (
                                   <>
                                     <button

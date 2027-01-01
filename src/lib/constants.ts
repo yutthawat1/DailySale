@@ -135,7 +135,7 @@ export const SIGNUP_POSITIONS: {
     value: "FC",
     label: "FC",
     radioNumber: 1,
-    description: "ดูทุกสาขา, กราฟ 1 เดือน, Google Sheet (สมัครเองได้ 1 คน)",
+    description: "ดูทุกสาขา, กราฟ/Sheet 1 เดือน, แบนผู้ใช้ระดับ MG (สมัครเองได้ 1 คน)",
   },
   {
     value: "ผู้จัดการร้าน",

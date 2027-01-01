@@ -4,12 +4,15 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   Database,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   LogIn,
+  Mail,
   UserPlus,
 } from "lucide-react";
 import { AppLogo } from "@/components/AppLogo";
@@ -49,11 +52,12 @@ const DEMO_ACCOUNTS = [
 
 export default function LoginPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [fcExists, setFcExists] = useState(false);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [loadingMeta, setLoadingMeta] = useState(true);
+  const [demoResetUrl, setDemoResetUrl] = useState<string | null>(null);
 
   // Shared form fields
   const [email, setEmail] = useState("");
@@ -70,6 +74,21 @@ export default function LoginPage() {
   const [success, setSuccess] = useState<string | null>(null);
 
   useEffect(() => {
+    const hash = window.location.hash;
+    const search = window.location.search;
+    if (hash.includes("type=recovery") && hash.includes("access_token=")) {
+      router.replace(`/reset-password${hash}`);
+      return;
+    }
+    const sp = new URLSearchParams(search);
+    if (sp.get("type") === "recovery" && sp.get("token_hash")) {
+      router.replace(`/reset-password${search}`);
+      return;
+    }
+    if (sp.get("mode") === "forgot") {
+      setMode("forgot");
+    }
+
     let active = true;
     fetch("/api/auth/me")
       .then((res) => res.json())
@@ -98,9 +117,34 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     setSuccess(null);
+    setDemoResetUrl(null);
     setSubmitting(true);
 
     try {
+      if (mode === "forgot") {
+        const res = await fetch("/api/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error ?? "ส่งคำขอรีเซ็ตรหัสผ่านไม่สำเร็จ");
+          return;
+        }
+        if (data.mode === "demo" && data.demoResetUrl) {
+          setDemoResetUrl(String(data.demoResetUrl));
+          setSuccess(
+            "โหมดทดสอบในเครื่อง: สร้างลิงก์ตั้งรหัสผ่านใหม่เรียบร้อยแล้ว กดลิงก์ด้านล่างเพื่อตั้งรหัสผ่านใหม่"
+          );
+        } else {
+          setSuccess(
+            `ส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ไปที่ ${email.trim().toLowerCase()} แล้ว กรุณาตรวจสอบกล่องจดหมาย (รวมถึงโฟลเดอร์สแปม/จดหมายขยะ)`
+          );
+        }
+        return;
+      }
+
       const endpoint =
         mode === "login" ? "/api/auth/login" : "/api/auth/register";
       const payload =
@@ -247,9 +291,11 @@ export default function LoginPage() {
               onClick={() => {
                 setMode("login");
                 setError(null);
+                setSuccess(null);
+                setDemoResetUrl(null);
               }}
               className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
-                mode === "login"
+                mode === "login" || mode === "forgot"
                   ? "bg-white text-emerald-700 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
@@ -262,6 +308,8 @@ export default function LoginPage() {
               onClick={() => {
                 setMode("register");
                 setError(null);
+                setSuccess(null);
+                setDemoResetUrl(null);
               }}
               className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
                 mode === "register"
@@ -277,12 +325,16 @@ export default function LoginPage() {
           <h3 className="text-xl font-bold text-slate-900 mb-1">
             {mode === "login"
               ? "ยินดีต้อนรับกลับมา"
-              : "สร้างบัญชีผู้ใช้งานใหม่"}
+              : mode === "forgot"
+                ? "ลืมรหัสผ่าน"
+                : "สร้างบัญชีผู้ใช้งานใหม่"}
           </h3>
           <p className="text-sm text-slate-500 mb-6">
             {mode === "login"
               ? "เข้าสู่ระบบด้วย Gmail และรหัสผ่านของคุณ"
-              : "กรอกชื่อ-นามสกุลจริง เลือกตำแหน่ง Gmail และรหัสผ่าน"}
+              : mode === "forgot"
+                ? "กรอก Gmail ที่ใช้สมัครสมาชิก ระบบจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ให้ทางอีเมล"
+                : "กรอกชื่อ-นามสกุลจริง เลือกตำแหน่ง Gmail และรหัสผ่าน"}
           </p>
 
           {error && (
@@ -293,9 +345,20 @@ export default function LoginPage() {
           )}
 
           {success && (
-            <div className="mb-4 flex items-start gap-2.5 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl px-4 py-3 text-sm">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{success}</span>
+            <div className="mb-4 space-y-2 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl px-4 py-3 text-sm">
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{success}</span>
+              </div>
+              {demoResetUrl && (
+                <a
+                  href={demoResetUrl}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 underline hover:text-emerald-950 pl-6"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  เปิดหน้าตั้งรหัสผ่านใหม่ (Local Demo)
+                </a>
+              )}
             </div>
           )}
 
@@ -415,43 +478,61 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="example@gmail.com"
                 autoComplete="email"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                รหัสผ่าน <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  required
-                  minLength={mode === "register" ? 6 : 1}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={
-                    mode === "register" ? "อย่างน้อย 6 ตัวอักษร" : "กรอกรหัสผ่าน"
-                  }
-                  autoComplete={
-                    mode === "login" ? "current-password" : "new-password"
-                  }
-                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  tabIndex={-1}
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
+            {mode !== "forgot" && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-sm font-medium text-slate-700">
+                    รหัสผ่าน <span className="text-rose-500">*</span>
+                  </label>
+                  {mode === "login" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("forgot");
+                        setError(null);
+                        setSuccess(null);
+                        setDemoResetUrl(null);
+                      }}
+                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
+                    >
+                      ลืมรหัสผ่าน?
+                    </button>
                   )}
-                </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={mode === "register" ? 6 : 1}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      mode === "register" ? "อย่างน้อย 6 ตัวอักษร" : "กรอกรหัสผ่าน"
+                    }
+                    autoComplete={
+                      mode === "login" ? "current-password" : "new-password"
+                    }
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    tabIndex={-1}
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             <button
               type="submit"
@@ -468,6 +549,11 @@ export default function LoginPage() {
                   <LogIn className="w-4 h-4" />
                   เข้าสู่ระบบ
                 </>
+              ) : mode === "forgot" ? (
+                <>
+                  <Mail className="w-4 h-4" />
+                  ส่งลิงก์รีเซ็ตรหัสผ่าน
+                </>
               ) : (
                 <>
                   <UserPlus className="w-4 h-4" />
@@ -475,6 +561,22 @@ export default function LoginPage() {
                 </>
               )}
             </button>
+
+            {mode === "forgot" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("login");
+                  setError(null);
+                  setSuccess(null);
+                  setDemoResetUrl(null);
+                }}
+                className="w-full py-2.5 px-4 border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium rounded-xl text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                กลับไปหน้าเข้าสู่ระบบ
+              </button>
+            )}
           </form>
         </div>
       </div>

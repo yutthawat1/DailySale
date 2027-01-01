@@ -536,6 +536,104 @@ export const supabaseRepo: DataRepository = {
     invalidateUserCaches(id);
   },
 
+  async requestPasswordReset(
+    email: string,
+    redirectTo: string
+  ): Promise<{ mode: "email" | "demo"; demoResetUrl?: string }> {
+    const normalized = email.trim().toLowerCase();
+    const user = await this.findUserByEmail(normalized);
+    if (!user) {
+      throw new AppError("ไม่พบบัญชี Gmail นี้ในระบบ", 404);
+    }
+    if (user.is_banned) {
+      throw new AppError(
+        "บัญชีนี้ถูกระงับการใช้งาน ไม่สามารถรีเซ็ตรหัสผ่านได้ กรุณาติดต่อ Admin",
+        403
+      );
+    }
+
+    const anon = getAnonClient();
+    const { error } = await anon.auth.resetPasswordForEmail(normalized, {
+      redirectTo,
+    });
+    if (error) {
+      const msg = (error.message ?? "").toLowerCase();
+      if (error.status === 429 || msg.includes("rate limit")) {
+        throw new AppError(
+          "ส่งคำขอรีเซ็ตรหัสผ่านบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่อีกครั้ง หรือติดต่อ Admin",
+          429
+        );
+      }
+      throw new AppError(error.message, 400);
+    }
+
+    return { mode: "email" };
+  },
+
+  async completePasswordReset(input: {
+    access_token?: string;
+    token_hash?: string;
+    demo_token?: string;
+    new_password: string;
+  }): Promise<{ email: string }> {
+    if (!input.new_password || input.new_password.length < 6) {
+      throw new AppError("รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร", 400);
+    }
+
+    const supabase = getAdminClient();
+    let userId: string | null = null;
+
+    if (input.access_token) {
+      const { data, error } = await supabase.auth.getUser(input.access_token);
+      if (error || !data.user) {
+        throw new AppError(
+          "ลิงก์รีเซ็ตรหัสผ่านหมดอายุหรือไม่ถูกต้อง กรุณาขอลิงก์ใหม่อีกครั้ง",
+          400
+        );
+      }
+      userId = data.user.id;
+    } else if (input.token_hash) {
+      const anon = getAnonClient();
+      const { data, error } = await anon.auth.verifyOtp({
+        token_hash: input.token_hash,
+        type: "recovery",
+      });
+      if (error || !data.user) {
+        throw new AppError(
+          "ลิงก์รีเซ็ตรหัสผ่านหมดอายุหรือไม่ถูกต้อง กรุณาขอลิงก์ใหม่อีกครั้ง",
+          400
+        );
+      }
+      userId = data.user.id;
+    } else {
+      throw new AppError(
+        "ไม่พบโทเค็นยืนยันตัวตน กรุณาเปิดลิงก์จากอีเมลใหม่อีกครั้ง",
+        400
+      );
+    }
+
+    const profile = await this.findUserById(userId);
+    if (!profile) {
+      throw new AppError("ไม่พบบัญชีผู้ใช้งานนี้ในระบบ", 404);
+    }
+    if (profile.is_banned) {
+      throw new AppError(
+        "บัญชีนี้ถูกระงับการใช้งาน ไม่สามารถเปลี่ยนรหัสผ่านได้ กรุณาติดต่อ Admin",
+        403
+      );
+    }
+
+    const { error: updErr } = await supabase.auth.admin.updateUserById(userId, {
+      password: input.new_password,
+    });
+    if (updErr) {
+      throw new AppError(updErr.message, 400);
+    }
+
+    invalidateUserCaches(userId);
+    return { email: profile.email };
+  },
+
   async listBranches(): Promise<Branch[]> {
     const cached = getCached<Branch[]>(CACHE_KEYS.branchesActive);
     if (cached) return cached;

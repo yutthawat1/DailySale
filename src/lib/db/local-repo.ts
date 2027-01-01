@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
+import { createDemoResetToken, verifyDemoResetToken } from "../auth";
 import {
   invalidateBranchCaches,
   invalidateRowCaches,
@@ -762,6 +763,63 @@ export const localRepo: DataRepository = {
     if (db.users.length === before) throw new AppError("ไม่พบผู้ใช้งานนี้", 404);
     writeDb(db);
     invalidateUserCaches(id);
+  },
+
+  async requestPasswordReset(
+    email: string,
+    redirectTo: string
+  ): Promise<{ mode: "email" | "demo"; demoResetUrl?: string }> {
+    const user = await this.findUserByEmail(email);
+    if (!user) {
+      throw new AppError("ไม่พบบัญชี Gmail นี้ในระบบ", 404);
+    }
+    if (user.is_banned) {
+      throw new AppError(
+        "บัญชีนี้ถูกระงับการใช้งาน ไม่สามารถรีเซ็ตรหัสผ่านได้ กรุณาติดต่อ Admin",
+        403
+      );
+    }
+    const token = await createDemoResetToken(user);
+    return {
+      mode: "demo",
+      demoResetUrl: `${redirectTo}?demo_token=${encodeURIComponent(token)}`,
+    };
+  },
+
+  async completePasswordReset(input: {
+    access_token?: string;
+    token_hash?: string;
+    demo_token?: string;
+    new_password: string;
+  }): Promise<{ email: string }> {
+    if (!input.new_password || input.new_password.length < 6) {
+      throw new AppError("รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร", 400);
+    }
+    if (!input.demo_token) {
+      throw new AppError(
+        "ไม่พบโทเค็นยืนยันตัวตน กรุณาเปิดลิงก์จากอีเมลใหม่อีกครั้ง",
+        400
+      );
+    }
+    const parsed = await verifyDemoResetToken(input.demo_token);
+    if (!parsed) {
+      throw new AppError(
+        "ลิงก์รีเซ็ตรหัสผ่านหมดอายุหรือไม่ถูกต้อง กรุณาขอลิงก์ใหม่อีกครั้ง",
+        400
+      );
+    }
+    const user = await this.findUserById(parsed.userId);
+    if (!user) {
+      throw new AppError("ไม่พบบัญชีผู้ใช้งานนี้ในระบบ", 404);
+    }
+    if (user.is_banned) {
+      throw new AppError(
+        "บัญชีนี้ถูกระงับการใช้งาน ไม่สามารถเปลี่ยนรหัสผ่านได้ กรุณาติดต่อ Admin",
+        403
+      );
+    }
+    await this.updateUser(parsed.userId, { password: input.new_password });
+    return { email: user.email };
   },
 
   async listBranches(): Promise<Branch[]> {

@@ -43,7 +43,7 @@ export function AppShell({ user, isDemoMode, children }: AppShellProps) {
       href: "/admin",
       label: "จัดการผู้ใช้",
       icon: ShieldCheck,
-      show: user.role === "admin" || user.role === "mg",
+      show: user.role === "admin" || user.role === "fc" || user.role === "mg",
     },
   ].filter((item) => item.show);
 
