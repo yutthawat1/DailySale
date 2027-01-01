@@ -571,36 +571,19 @@ export default function LoginPage() {
             </button>
 
             {mode === "forgot" && (
-              <>
-                {!isDemoMode && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const q = email.trim()
-                        ? `&email=${encodeURIComponent(email.trim().toLowerCase())}`
-                        : "";
-                      router.push(`/reset-password?mode=otp${q}`);
-                    }}
-                    className="w-full py-2.5 px-4 border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-800 font-semibold rounded-xl text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <KeyRound className="w-4 h-4" />
-                    มีรหัสยืนยัน (OTP) จากอีเมลแล้ว? กรอกรหัสตั้งรหัสผ่านใหม่
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("login");
-                    setError(null);
-                    setSuccess(null);
-                    setDemoResetUrl(null);
-                  }}
-                  className="w-full py-2.5 px-4 border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium rounded-xl text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  กลับไปหน้าเข้าสู่ระบบ
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("login");
+                  setError(null);
+                  setSuccess(null);
+                  setDemoResetUrl(null);
+                }}
+                className="w-full py-2.5 px-4 border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium rounded-xl text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                กลับไปหน้าเข้าสู่ระบบ
+              </button>
             )}
           </form>
         </div>
