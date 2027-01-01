@@ -633,6 +633,9 @@ export const supabaseRepo: DataRepository = {
     name: string;
     sale_date: string;
     carry_over: boolean;
+    value_count: 1 | 2;
+    unit1: string;
+    unit2: string | null;
     created_by: string;
   }): Promise<ProductRow> {
     const supabase = getAdminClient();
@@ -652,9 +655,9 @@ export const supabaseRepo: DataRepository = {
         id,
         name: trimmedName,
         is_fixed: false,
-        value_count: 1,
-        unit1: "ชุด",
-        unit2: null,
+        value_count: input.value_count,
+        unit1: input.unit1,
+        unit2: input.unit2,
         sort_order: maxOrder + 1,
         carry_over: input.carry_over,
         created_for_date: input.sale_date,
@@ -674,6 +677,50 @@ export const supabaseRepo: DataRepository = {
 
     invalidateRowCaches();
     return row as ProductRow;
+  },
+
+  async updateCustomRow(
+    rowId: string,
+    input: {
+      name?: string;
+      value_count?: 1 | 2;
+      unit1?: string;
+      unit2?: string | null;
+      carry_over?: boolean;
+    }
+  ): Promise<ProductRow> {
+    if (FIXED_ROW_IDS.has(rowId)) {
+      throw new AppError("ไม่สามารถแก้ไขแถวสินค้ามาตรฐานได้", 400);
+    }
+    const supabase = getAdminClient();
+    const allRows = await getAllProductRowsCached(supabase);
+    const row = allRows.find((r) => r.id === rowId);
+    if (!row) throw new AppError("ไม่พบแถวสินค้านี้", 404);
+    if (row.is_fixed) {
+      throw new AppError("ไม่สามารถแก้ไขแถวสินค้ามาตรฐานได้", 400);
+    }
+
+    const updates: Record<string, unknown> = {};
+    if (input.name !== undefined) {
+      const trimmed = input.name.trim();
+      if (!trimmed) throw new AppError("กรุณากรอกชื่อสินค้า", 400);
+      updates.name = trimmed;
+    }
+    if (input.value_count !== undefined) updates.value_count = input.value_count;
+    if (input.unit1 !== undefined) updates.unit1 = input.unit1;
+    if (input.unit2 !== undefined) updates.unit2 = input.unit2;
+    if (input.carry_over !== undefined) updates.carry_over = input.carry_over;
+
+    const { data: updated, error } = await supabase
+      .from("product_rows")
+      .update(updates)
+      .eq("id", rowId)
+      .select("*")
+      .single();
+    if (error) throw new AppError(error.message, 500);
+
+    invalidateRowCaches();
+    return updated as ProductRow;
   },
 
   async deleteCustomRowForDate(rowId: string, saleDate: string): Promise<void> {

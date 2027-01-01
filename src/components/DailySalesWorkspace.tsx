@@ -333,11 +333,14 @@ export function DailySalesWorkspace({
   } | null>(null);
   const skipInitialFetch = useRef(Boolean(initialData));
 
-  // Add custom row modal
-  const [showAddRow, setShowAddRow] = useState(false);
-  const [newRowName, setNewRowName] = useState("");
-  const [newRowCarryOver, setNewRowCarryOver] = useState(true);
-  const [addingRow, setAddingRow] = useState(false);
+  // Add / Edit custom row modal
+  const [showRowModal, setShowRowModal] = useState(false);
+  const [editingRow, setEditingRow] = useState<ProductRow | null>(null);
+  const [rowFormName, setRowFormName] = useState("");
+  const [rowFormUseSet, setRowFormUseSet] = useState(true);
+  const [rowFormUseBaht, setRowFormUseBaht] = useState(false);
+  const [rowFormCarryOver, setRowFormCarryOver] = useState(true);
+  const [savingRow, setSavingRow] = useState(false);
 
   const loadDailyData = useCallback(
     async (targetDate: string, forceRefresh = false) => {
@@ -513,32 +516,81 @@ export function DailySalesWorkspace({
     }
   }
 
-  async function handleAddCustomRow(e: React.FormEvent) {
+  function openAddRowModal() {
+    setEditingRow(null);
+    setRowFormName("");
+    setRowFormUseSet(true);
+    setRowFormUseBaht(false);
+    setRowFormCarryOver(true);
+    setShowRowModal(true);
+  }
+
+  function openEditRowModal(row: ProductRow) {
+    const units = [row.unit1, row.unit2].filter(Boolean);
+    setEditingRow(row);
+    setRowFormName(row.name);
+    setRowFormUseSet(units.includes("ชุด"));
+    setRowFormUseBaht(units.includes("บาท"));
+    setRowFormCarryOver(row.carry_over);
+    setShowRowModal(true);
+  }
+
+  async function handleSaveCustomRow(e: React.FormEvent) {
     e.preventDefault();
-    if (!newRowName.trim()) return;
-    setAddingRow(true);
+    if (!rowFormName.trim()) return;
+    if (!rowFormUseSet && !rowFormUseBaht) {
+      setBanner({
+        type: "error",
+        text: "กรุณาเลือกหน่วยอย่างน้อย 1 รูปแบบ (ชุด หรือ บาท)",
+      });
+      return;
+    }
+    setSavingRow(true);
     setBanner(null);
     try {
-      const res = await fetch("/api/rows", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newRowName.trim(),
-          sale_date: date,
-          carry_over: newRowCarryOver,
-        }),
-      });
+      const isEdit = Boolean(editingRow);
+      const res = await fetch(
+        isEdit ? `/api/rows/${encodeURIComponent(editingRow!.id)}` : "/api/rows",
+        {
+          method: isEdit ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isEdit
+              ? {
+                  name: rowFormName.trim(),
+                  use_set: rowFormUseSet,
+                  use_baht: rowFormUseBaht,
+                  carry_over: rowFormCarryOver,
+                }
+              : {
+                  name: rowFormName.trim(),
+                  sale_date: date,
+                  use_set: rowFormUseSet,
+                  use_baht: rowFormUseBaht,
+                  carry_over: rowFormCarryOver,
+                }
+          ),
+        }
+      );
       const json = await res.json();
       if (!res.ok) {
-        setBanner({ type: "error", text: json.error ?? "เพิ่มแถวไม่สำเร็จ" });
+        setBanner({
+          type: "error",
+          text: json.error ?? (isEdit ? "แก้ไขแถวไม่สำเร็จ" : "เพิ่มแถวไม่สำเร็จ"),
+        });
         return;
       }
-      setNewRowName("");
-      setNewRowCarryOver(true);
-      setShowAddRow(false);
+      setEditingRow(null);
+      setRowFormName("");
+      setRowFormUseSet(true);
+      setRowFormUseBaht(false);
+      setRowFormCarryOver(true);
+      setShowRowModal(false);
       setBanner({
         type: "success",
-        text: `เพิ่มสินค้า "${json.row.name}" แล้ว (ทุกสาขาสามารถกรอกข้อมูลแยกของตนเองได้)`,
+        text: isEdit
+          ? `แก้ไขรูปแบบแถว "${json.row.name}" แล้ว`
+          : `เพิ่มสินค้า "${json.row.name}" แล้ว (ทุกสาขาสามารถกรอกข้อมูลแยกของตนเองได้)`,
       });
       invalidateClientCache("daily:");
       invalidateClientCache("charts:");
@@ -547,7 +599,7 @@ export function DailySalesWorkspace({
     } catch {
       setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
     } finally {
-      setAddingRow(false);
+      setSavingRow(false);
     }
   }
 
@@ -769,7 +821,7 @@ export function DailySalesWorkspace({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowAddRow(true)}
+              onClick={openAddRowModal}
               className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-sm font-semibold transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -922,7 +974,7 @@ export function DailySalesWorkspace({
 
               {customRows.length > 0 && (
                 <div className="rounded-xl bg-amber-100/80 border border-amber-200 px-3.5 py-2 text-xs font-semibold text-amber-900">
-                  รายการสินค้าเพิ่มเติม (เพิ่ม/ลบได้ · หน่วย: ชุด)
+                  รายการสินค้าเพิ่มเติม (เพิ่ม/แก้ไข/ลบได้ · หน่วย: ชุด / บาท)
                 </div>
               )}
 
@@ -947,40 +999,86 @@ export function DailySalesWorkspace({
                           : "เฉพาะวันนี้เท่านั้น"}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteRow(row)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer shrink-0"
-                      title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      ลบ
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditRowModal(row)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 hover:bg-amber-200/60 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                        title="แก้ไขรูปแบบแถวสินค้า"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        แก้ไข
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRow(row)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                        title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        ลบ
+                      </button>
+                    </div>
                   </div>
 
                   <div
-                    className={`flex items-center rounded-lg border overflow-hidden ${
-                      isLocked
-                        ? "border-slate-200 bg-slate-100"
-                        : "border-amber-300 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
-                    }`}
+                    className={
+                      row.value_count === 2
+                        ? "grid grid-cols-2 gap-2.5"
+                        : "grid grid-cols-1"
+                    }
                   >
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step="any"
-                      disabled={isLocked}
-                      placeholder="ยังไม่กรอก"
-                      aria-label={`${row.name} (ชุด)`}
-                      value={draft[row.id]?.val1 ?? ""}
-                      onChange={(e) =>
-                        handleDraftChange(row.id, "val1", e.target.value)
-                      }
-                      className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
-                    />
-                    <span className="shrink-0 px-3 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
-                      ชุด
-                    </span>
+                    <div
+                      className={`flex items-center rounded-lg border overflow-hidden ${
+                        isLocked
+                          ? "border-slate-200 bg-slate-100"
+                          : "border-amber-300 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
+                      }`}
+                    >
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        disabled={isLocked}
+                        placeholder="ยังไม่กรอก"
+                        aria-label={`${row.name} (${row.unit1})`}
+                        value={draft[row.id]?.val1 ?? ""}
+                        onChange={(e) =>
+                          handleDraftChange(row.id, "val1", e.target.value)
+                        }
+                        className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+                      />
+                      <span className="shrink-0 px-2.5 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
+                        {row.unit1}
+                      </span>
+                    </div>
+
+                    {row.value_count === 2 && (
+                      <div
+                        className={`flex items-center rounded-lg border overflow-hidden ${
+                          isLocked
+                            ? "border-slate-200 bg-slate-100"
+                            : "border-amber-300 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
+                        }`}
+                      >
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          disabled={isLocked}
+                          placeholder="ยังไม่กรอก"
+                          aria-label={`${row.name} (${row.unit2})`}
+                          value={draft[row.id]?.val2 ?? ""}
+                          onChange={(e) =>
+                            handleDraftChange(row.id, "val2", e.target.value)
+                          }
+                          className="min-w-0 flex-1 w-full bg-transparent px-3 py-2.5 text-base font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+                        />
+                        <span className="shrink-0 px-2.5 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 select-none">
+                          {row.unit2}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -1001,7 +1099,7 @@ export function DailySalesWorkspace({
                     <th className="py-2.5 px-3 text-left font-semibold min-w-[190px] w-56">
                       ค่าที่ 2 (ถ้ามี)
                     </th>
-                    <th className="py-2.5 px-3 text-center font-semibold w-24">
+                    <th className="py-2.5 px-3 text-center font-semibold w-36">
                       สถานะแถว
                     </th>
                   </tr>
@@ -1090,7 +1188,7 @@ export function DailySalesWorkspace({
                         colSpan={5}
                         className="py-1.5 px-3 text-xs font-semibold text-amber-900"
                       >
-                        รายการสินค้าเพิ่มเติม (เพิ่ม/ลบได้ · ใช้ร่วมกันทุกสาขา · หน่วย: ชุด)
+                        รายการสินค้าเพิ่มเติม (เพิ่ม/แก้ไข/ลบได้ · ใช้ร่วมกันทุกสาขา · หน่วย: ชุด / บาท)
                       </td>
                     </tr>
                   )}
@@ -1132,23 +1230,60 @@ export function DailySalesWorkspace({
                             className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
                           />
                           <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
-                            ชุด
+                            {row.unit1}
                           </span>
                         </div>
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className="text-xs text-slate-300 px-2">—</span>
+                        {row.value_count === 2 ? (
+                          <div
+                            className={`flex items-center rounded-lg border overflow-hidden ${
+                              isLocked
+                                ? "border-slate-200 bg-slate-100"
+                                : "border-amber-300/90 bg-white focus-within:ring-2 focus-within:ring-amber-400 focus-within:border-amber-400"
+                            }`}
+                          >
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="any"
+                              disabled={isLocked}
+                              placeholder="ยังไม่กรอก"
+                              value={draft[row.id]?.val2 ?? ""}
+                              onChange={(e) =>
+                                handleDraftChange(row.id, "val2", e.target.value)
+                              }
+                              className="min-w-0 flex-1 w-full bg-transparent px-3 py-1.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 tabular-nums text-right focus:outline-none disabled:text-slate-700"
+                            />
+                            <span className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-50 border-l border-slate-200 select-none">
+                              {row.unit2}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-300 px-2">—</span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRow(row)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
-                          title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          ลบ
-                        </button>
+                        <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openEditRowModal(row)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 hover:bg-amber-200/60 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                            title="แก้ไขรูปแบบแถวสินค้า"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            แก้ไข
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRow(row)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                            title="ลบแถวนี้ออกจากวันนี้ (วันก่อนหน้าจะไม่หาย)"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            ลบ
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1252,23 +1387,23 @@ export function DailySalesWorkspace({
         entryMap={entryMap}
       />
 
-      {/* Add Custom Row Modal */}
-      {showAddRow && (
+      {/* Add / Edit Custom Row Modal */}
+      {showRowModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
-                เพิ่มแถวสินค้าใหม่
+                {editingRow ? "แก้ไขรูปแบบแถวสินค้า" : "เพิ่มแถวสินค้าใหม่"}
               </h3>
               <button
                 type="button"
-                onClick={() => setShowAddRow(false)}
+                onClick={() => setShowRowModal(false)}
                 className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleAddCustomRow} className="p-5 space-y-4">
+            <form onSubmit={handleSaveCustomRow} className="p-5 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
                   ชื่อสินค้า <span className="text-rose-500">*</span>
@@ -1276,21 +1411,72 @@ export function DailySalesWorkspace({
                 <input
                   type="text"
                   required
-                  value={newRowName}
-                  onChange={(e) => setNewRowName(e.target.value)}
+                  value={rowFormName}
+                  onChange={(e) => setRowFormName(e.target.value)}
                   placeholder="เช่น ชุดเบเกอรี่ปีใหม่, โปรโมชั่นเครื่องดื่ม"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
-                <p className="text-xs text-slate-500 mt-1">
-                  หน่วยบันทึกจะถูกกำหนดเป็น <strong>(ชุด)</strong>
-                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  รูปแบบหน่วยที่ต้องการกรอก <span className="text-rose-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label
+                    className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
+                      rowFormUseSet
+                        ? "bg-amber-50 border-amber-400 text-amber-900"
+                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={rowFormUseSet}
+                      onChange={(e) => setRowFormUseSet(e.target.checked)}
+                      className="w-4 h-4 accent-amber-600 rounded"
+                    />
+                    <span className="text-sm font-semibold">ชุด</span>
+                  </label>
+                  <label
+                    className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
+                      rowFormUseBaht
+                        ? "bg-amber-50 border-amber-400 text-amber-900"
+                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={rowFormUseBaht}
+                      onChange={(e) => setRowFormUseBaht(e.target.checked)}
+                      className="w-4 h-4 accent-amber-600 rounded"
+                    />
+                    <span className="text-sm font-semibold">บาท</span>
+                  </label>
+                </div>
+                {!rowFormUseSet && !rowFormUseBaht ? (
+                  <p className="text-xs text-rose-600 mt-1.5">
+                    กรุณาเลือกอย่างน้อย 1 หน่วย (ชุด หรือ บาท หรือเลือกทั้ง 2)
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-500 mt-1.5">
+                    รูปแบบที่จะแสดง:{" "}
+                    <strong className="text-slate-700">
+                      {rowFormUseSet && rowFormUseBaht
+                        ? "ชุด / บาท"
+                        : rowFormUseSet
+                          ? "ชุด"
+                          : "บาท"}
+                    </strong>
+                  </p>
+                )}
               </div>
 
               <label className="flex items-start gap-3 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={newRowCarryOver}
-                  onChange={(e) => setNewRowCarryOver(e.target.checked)}
+                  checked={rowFormCarryOver}
+                  onChange={(e) => setRowFormCarryOver(e.target.checked)}
                   className="mt-0.5 w-4 h-4 accent-emerald-600 rounded"
                 />
                 <div className="text-sm">
@@ -1310,18 +1496,18 @@ export function DailySalesWorkspace({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddRow(false)}
+                  onClick={() => setShowRowModal(false)}
                   className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
-                  disabled={addingRow}
+                  disabled={savingRow || (!rowFormUseSet && !rowFormUseBaht)}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
-                  {addingRow && <Loader2 className="w-4 h-4 animate-spin" />}
-                  เพิ่มแถวสินค้า
+                  {savingRow && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {editingRow ? "บันทึกการแก้ไข" : "เพิ่มแถวสินค้า"}
                 </button>
               </div>
             </form>

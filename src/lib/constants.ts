@@ -322,3 +322,21 @@ export function maxHistoryDaysForRole(role: UserRole): number | null {
   if (role === "mg") return 7;
   return 7;
 }
+
+export function resolveCustomRowUnits(input: {
+  use_set?: boolean;
+  use_baht?: boolean;
+}): { value_count: 1 | 2; unit1: string; unit2: string | null } | null {
+  const useSet = Boolean(input.use_set);
+  const useBaht = Boolean(input.use_baht);
+  if (useSet && useBaht) {
+    return { value_count: 2, unit1: "ชุด", unit2: "บาท" };
+  }
+  if (useSet) {
+    return { value_count: 1, unit1: "ชุด", unit2: null };
+  }
+  if (useBaht) {
+    return { value_count: 1, unit1: "บาท", unit2: null };
+  }
+  return null;
+}

@@ -72,8 +72,21 @@ export interface DataRepository {
     name: string;
     sale_date: string;
     carry_over: boolean;
+    value_count: 1 | 2;
+    unit1: string;
+    unit2: string | null;
     created_by: string;
   }): Promise<ProductRow>;
+  updateCustomRow(
+    rowId: string,
+    input: {
+      name?: string;
+      value_count?: 1 | 2;
+      unit1?: string;
+      unit2?: string | null;
+      carry_over?: boolean;
+    }
+  ): Promise<ProductRow>;
   deleteCustomRowForDate(rowId: string, saleDate: string): Promise<void>;
 
   // Daily Sales & Submissions
