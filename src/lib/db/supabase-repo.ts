@@ -75,6 +75,7 @@ function getAnonClient(): SupabaseClient {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
+      flowType: "implicit",
     },
   });
   return cachedAnonClient;
@@ -573,6 +574,9 @@ export const supabaseRepo: DataRepository = {
   async completePasswordReset(input: {
     access_token?: string;
     token_hash?: string;
+    code?: string;
+    email?: string;
+    otp?: string;
     demo_token?: string;
     new_password: string;
   }): Promise<{ email: string }> {
@@ -581,6 +585,7 @@ export const supabaseRepo: DataRepository = {
     }
 
     const supabase = getAdminClient();
+    const anon = getAnonClient();
     let userId: string | null = null;
 
     if (input.access_token) {
@@ -593,7 +598,6 @@ export const supabaseRepo: DataRepository = {
       }
       userId = data.user.id;
     } else if (input.token_hash) {
-      const anon = getAnonClient();
       const { data, error } = await anon.auth.verifyOtp({
         token_hash: input.token_hash,
         type: "recovery",
@@ -605,9 +609,31 @@ export const supabaseRepo: DataRepository = {
         );
       }
       userId = data.user.id;
+    } else if (input.email && input.otp) {
+      const { data, error } = await anon.auth.verifyOtp({
+        email: input.email.trim().toLowerCase(),
+        token: input.otp.trim(),
+        type: "recovery",
+      });
+      if (error || !data.user) {
+        throw new AppError(
+          "รหัสยืนยัน (OTP) ไม่ถูกต้องหรือหมดอายุ กรุณาตรวจสอบอีเมลหรือขอรหัสใหม่อีกครั้ง",
+          400
+        );
+      }
+      userId = data.user.id;
+    } else if (input.code) {
+      const { data, error } = await anon.auth.exchangeCodeForSession(input.code);
+      if (error || !data.user) {
+        throw new AppError(
+          "ลิงก์รีเซ็ตรหัสผ่าน (code) หมดอายุหรือไม่สามารถยืนยันได้ กรุณาขอลิงก์ใหม่อีกครั้งหรือกรอกรหัส OTP แทน",
+          400
+        );
+      }
+      userId = data.user.id;
     } else {
       throw new AppError(
-        "ไม่พบโทเค็นยืนยันตัวตน กรุณาเปิดลิงก์จากอีเมลใหม่อีกครั้ง",
+        "ไม่พบโทเค็นยืนยันตัวตน กรุณาเปิดลิงก์จากอีเมลใหม่อีกครั้งหรือกรอกรหัส OTP",
         400
       );
     }

@@ -7,7 +7,31 @@ import { DailySalesWorkspace } from "@/components/DailySalesWorkspace";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const qs = new URLSearchParams();
+  let isRecovery = false;
+  for (const [key, value] of Object.entries(sp)) {
+    const first = Array.isArray(value) ? value[0] : value;
+    if (typeof first === "string" && first) {
+      qs.set(key, first);
+    }
+  }
+  if (
+    (qs.get("token_hash") && qs.get("type") === "recovery") ||
+    qs.get("code") ||
+    qs.get("demo_token")
+  ) {
+    isRecovery = true;
+  }
+  if (isRecovery) {
+    redirect(`/reset-password?${qs.toString()}`);
+  }
+
   const user = await getSessionUser();
   if (!user) {
     redirect("/login");

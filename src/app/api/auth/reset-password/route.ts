@@ -7,6 +7,9 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       access_token?: string;
       token_hash?: string;
+      code?: string;
+      email?: string;
+      otp?: string;
       demo_token?: string;
       new_password?: string;
     };
@@ -20,6 +23,9 @@ export async function POST(request: Request) {
     const result = await getRepo().completePasswordReset({
       access_token: body.access_token?.trim() || undefined,
       token_hash: body.token_hash?.trim() || undefined,
+      code: body.code?.trim() || undefined,
+      email: body.email?.trim() || undefined,
+      otp: body.otp?.trim() || undefined,
       demo_token: body.demo_token?.trim() || undefined,
       new_password,
     });

@@ -10,20 +10,25 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  Mail,
 } from "lucide-react";
 import { AppLogo } from "@/components/AppLogo";
 
 interface RecoveryTokens {
   access_token?: string;
   token_hash?: string;
+  code?: string;
   demo_token?: string;
 }
 
 export default function ResetPasswordPage() {
   const [checking, setChecking] = useState(true);
+  const [mode, setMode] = useState<"token" | "otp">("token");
   const [tokens, setTokens] = useState<RecoveryTokens | null>(null);
   const [tokenError, setTokenError] = useState<string | null>(null);
 
+  const [otpEmail, setOtpEmail] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -50,7 +55,14 @@ export default function ResetPasswordPage() {
     const hashType = hashParams.get("type");
     const tokenHash = searchParams.get("token_hash");
     const searchType = searchParams.get("type");
+    const code = searchParams.get("code");
     const demoToken = searchParams.get("demo_token");
+    const requestedMode = searchParams.get("mode");
+    const prefillEmail = searchParams.get("email");
+
+    if (prefillEmail) {
+      setOtpEmail(prefillEmail.trim().toLowerCase());
+    }
 
     if (window.location.hash || window.location.search) {
       window.history.replaceState(null, "", "/reset-password");
@@ -58,7 +70,7 @@ export default function ResetPasswordPage() {
 
     if (errDesc) {
       setTokenError(
-        "ลิงก์รีเซ็ตรหัสผ่านหมดอายุหรือไม่ถูกต้อง กรุณาขอลิงก์ใหม่อีกครั้ง"
+        "ลิงก์รีเซ็ตรหัสผ่านหมดอายุหรือไม่ถูกต้อง กรุณาขอลิงก์ใหม่อีกครั้งหรือกรอกรหัส OTP จากอีเมลแทน"
       );
       setChecking(false);
       return;
@@ -66,13 +78,21 @@ export default function ResetPasswordPage() {
 
     if (accessToken && hashType === "recovery") {
       setTokens({ access_token: accessToken });
+      setMode("token");
     } else if (tokenHash && searchType === "recovery") {
       setTokens({ token_hash: tokenHash });
+      setMode("token");
+    } else if (code) {
+      setTokens({ code });
+      setMode("token");
     } else if (demoToken) {
       setTokens({ demo_token: demoToken });
+      setMode("token");
+    } else if (requestedMode === "otp") {
+      setMode("otp");
     } else {
       setTokenError(
-        "ไม่พบลิงก์ยืนยันสำหรับรีเซ็ตรหัสผ่าน กรุณาขอลิงก์รีเซ็ตรหัสผ่านใหม่"
+        "ไม่พบลิงก์ยืนยันสำหรับรีเซ็ตรหัสผ่าน กรุณาขอลิงก์รีเซ็ตรหัสผ่านใหม่หรือกรอกรหัส OTP จากอีเมล"
       );
     }
 
@@ -83,6 +103,20 @@ export default function ResetPasswordPage() {
     e.preventDefault();
     setError(null);
 
+    if (mode === "otp") {
+      if (!otpEmail.trim()) {
+        setError("กรุณากรอก Gmail ที่ใช้สมัครสมาชิก");
+        return;
+      }
+      if (!otpCode.trim()) {
+        setError("กรุณากรอกรหัสยืนยัน (OTP) จากอีเมล");
+        return;
+      }
+    } else if (!tokens) {
+      setError("ไม่พบโทเค็นยืนยันตัวตน กรุณาขอลิงก์ใหม่อีกครั้ง");
+      return;
+    }
+
     if (newPassword.length < 6) {
       setError("รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร");
       return;
@@ -91,20 +125,25 @@ export default function ResetPasswordPage() {
       setError("รหัสผ่านใหม่และการยืนยันรหัสผ่านไม่ตรงกัน");
       return;
     }
-    if (!tokens) {
-      setError("ไม่พบโทเค็นยืนยันตัวตน กรุณาขอลิงก์ใหม่อีกครั้ง");
-      return;
-    }
 
     setSubmitting(true);
     try {
+      const body =
+        mode === "otp"
+          ? {
+              email: otpEmail.trim().toLowerCase(),
+              otp: otpCode.trim(),
+              new_password: newPassword,
+            }
+          : {
+              ...tokens,
+              new_password: newPassword,
+            };
+
       const res = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...tokens,
-          new_password: newPassword,
-        }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -129,7 +168,9 @@ export default function ResetPasswordPage() {
               ตั้งรหัสผ่านใหม่
             </h1>
             <p className="text-sm text-slate-500 mt-1">
-              กำหนดรหัสผ่านใหม่สำหรับเข้าใช้งานระบบ DailySale
+              {mode === "otp"
+                ? "กรอก Gmail และรหัสยืนยัน (OTP) ที่ได้รับทางอีเมลเพื่อตั้งรหัสผ่านใหม่"
+                : "กำหนดรหัสผ่านใหม่สำหรับเข้าใช้งานระบบ DailySale"}
             </p>
           </div>
         </div>
@@ -159,15 +200,27 @@ export default function ResetPasswordPage() {
               เข้าสู่ระบบด้วยรหัสผ่านใหม่
             </Link>
           </div>
-        ) : tokenError ? (
-          <div className="space-y-4">
+        ) : tokenError && mode !== "otp" ? (
+          <div className="space-y-3">
             <div className="flex items-start gap-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-3 text-sm">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{tokenError}</span>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setTokenError(null);
+                setError(null);
+                setMode("otp");
+              }}
+              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Mail className="w-4 h-4" />
+              กรอกรหัส OTP จากอีเมลแทน
+            </button>
             <Link
               href="/login?mode=forgot"
-              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm shadow-sm transition-colors flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-800 font-semibold rounded-xl text-sm transition-colors flex items-center justify-center gap-2"
             >
               <KeyRound className="w-4 h-4" />
               ขอลิงก์รีเซ็ตรหัสผ่านใหม่
@@ -187,6 +240,39 @@ export default function ResetPasswordPage() {
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{error}</span>
               </div>
+            )}
+
+            {mode === "otp" && (
+              <>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Gmail <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={otpEmail}
+                    onChange={(e) => setOtpEmail(e.target.value)}
+                    placeholder="example@gmail.com"
+                    autoComplete="email"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    รหัสยืนยัน (OTP) จากอีเมล <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder="เช่น 123456"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 font-mono tracking-wider bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                  />
+                </div>
+              </>
             )}
 
             <div>

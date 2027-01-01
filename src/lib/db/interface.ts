@@ -67,6 +67,9 @@ export interface DataRepository {
   completePasswordReset(input: {
     access_token?: string;
     token_hash?: string;
+    code?: string;
+    email?: string;
+    otp?: string;
     demo_token?: string;
     new_password: string;
   }): Promise<{ email: string }>;
