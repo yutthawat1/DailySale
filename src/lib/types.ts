@@ -146,3 +146,37 @@ export interface SheetPayload {
   maxHistoryDays: number | null;
   googleSheetsConfigured: boolean;
 }
+
+export interface RetentionCleanupPreview {
+  retentionDays: number;
+  cutoffDate: string;
+  countsToDelete: {
+    salesEntries: number;
+    shiftSubmissions: number;
+    dailySheetRows: number;
+    stoppedProductRows: number;
+    total: number;
+  };
+  currentTotals: {
+    salesEntries: number;
+    shiftSubmissions: number;
+    dailySheetRows: number;
+    productRows: number;
+    estimatedStorageKb: number;
+  };
+  oldestSaleDate: string | null;
+  autoCleanupSchedule: string;
+}
+
+export interface RetentionCleanupResult {
+  retentionDays: number;
+  cutoffDate: string;
+  deleted: {
+    salesEntries: number;
+    shiftSubmissions: number;
+    dailySheetRows: number;
+    stoppedProductRows: number;
+    total: number;
+  };
+  executedAt: string;
+}

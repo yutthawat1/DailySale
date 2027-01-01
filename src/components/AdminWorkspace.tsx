@@ -6,9 +6,11 @@ import {
   Ban,
   Building2,
   CheckCircle2,
+  Database,
   Edit3,
   Loader2,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Trash2,
@@ -17,9 +19,19 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { ALL_POSITIONS, MG_ASSIGNABLE_POSITIONS, roleLabel } from "@/lib/constants";
+import {
+  ALL_POSITIONS,
+  DEFAULT_RETENTION_DAYS,
+  MG_ASSIGNABLE_POSITIONS,
+  roleLabel,
+} from "@/lib/constants";
 import { AdminTableSkeleton } from "@/components/Skeletons";
-import type { Branch, UserPosition, UserProfile } from "@/lib/types";
+import type {
+  Branch,
+  RetentionCleanupPreview,
+  UserPosition,
+  UserProfile,
+} from "@/lib/types";
 
 interface AdminWorkspaceProps {
   currentAdmin: UserProfile;
@@ -35,7 +47,7 @@ export function AdminWorkspace({
   const isAdmin = currentAdmin.role === "admin";
   const isFc = currentAdmin.role === "fc";
   const isMg = currentAdmin.role === "mg";
-  const [tab, setTab] = useState<"users" | "branches">("users");
+  const [tab, setTab] = useState<"users" | "branches" | "retention">("users");
   const [users, setUsers] = useState<UserProfile[]>(initialUsers ?? []);
   const [branches, setBranches] = useState<Branch[]>(initialBranches ?? []);
   const [loading, setLoading] = useState(!initialUsers);
@@ -46,6 +58,15 @@ export function AdminWorkspace({
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  // Retention cleanup state (Admin only)
+  const [retentionDays, setRetentionDays] = useState<365 | 730>(
+    DEFAULT_RETENTION_DAYS
+  );
+  const [retentionPreview, setRetentionPreview] =
+    useState<RetentionCleanupPreview | null>(null);
+  const [retentionLoading, setRetentionLoading] = useState(false);
+  const [retentionRunning, setRetentionRunning] = useState(false);
 
   // User modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -87,6 +108,74 @@ export function AdminWorkspace({
     }
     loadData();
   }, [loadData]);
+
+  const loadRetentionPreview = useCallback(async (days: 365 | 730) => {
+    setRetentionLoading(true);
+    try {
+      const res = await fetch(`/api/admin/retention?days=${days}`, {
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setBanner({
+          type: "error",
+          text: json.error ?? "โหลดสรุปข้อมูลเก่าไม่สำเร็จ",
+        });
+        return;
+      }
+      setRetentionPreview(json.preview ?? null);
+    } catch {
+      setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
+    } finally {
+      setRetentionLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isAdmin && tab === "retention") {
+      loadRetentionPreview(retentionDays);
+    }
+  }, [isAdmin, tab, retentionDays, loadRetentionPreview]);
+
+  async function handleRunRetentionCleanup() {
+    if (!retentionPreview || retentionPreview.countsToDelete.total === 0) {
+      return;
+    }
+    const yearsLabel = retentionDays === 365 ? "1 ปี" : "2 ปี";
+    const confirmed = window.confirm(
+      `ยืนยันลบข้อมูลรายวันที่เก่ากว่า ${yearsLabel} (ก่อนวันที่ ${retentionPreview.cutoffDate}) จำนวน ${retentionPreview.countsToDelete.total.toLocaleString("th-TH")} รายการแบบถาวร?\n\nระบบจะไม่ลบสาขา บัญชีผู้ใช้ และแถวสินค้ามาตรฐาน 11 รายการ`
+    );
+    if (!confirmed) return;
+
+    setRetentionRunning(true);
+    setBanner(null);
+    try {
+      const res = await fetch("/api/admin/retention", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ retentionDays }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setBanner({
+          type: "error",
+          text: json.error ?? "ลบข้อมูลเก่าไม่สำเร็จ",
+        });
+        return;
+      }
+      setRetentionPreview(json.preview ?? null);
+      setBanner({
+        type: "success",
+        text: `ลบข้อมูลเก่ากว่า ${yearsLabel} เรียบร้อยแล้ว (${(
+          json.result?.deleted?.total ?? 0
+        ).toLocaleString("th-TH")} รายการ)`,
+      });
+    } catch {
+      setBanner({ type: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้" });
+    } finally {
+      setRetentionRunning(false);
+    }
+  }
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -292,11 +381,11 @@ export function AdminWorkspace({
         </div>
 
         {isAdmin && (
-          <div className="flex w-full sm:w-auto bg-slate-100 p-1 rounded-xl text-xs font-semibold shrink-0">
+          <div className="flex flex-wrap w-full sm:w-auto bg-slate-100 p-1 rounded-xl text-xs font-semibold shrink-0 gap-1 sm:gap-0">
             <button
               type="button"
               onClick={() => setTab("users")}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
                 tab === "users" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
               }`}
             >
@@ -306,12 +395,22 @@ export function AdminWorkspace({
             <button
               type="button"
               onClick={() => setTab("branches")}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
                 tab === "branches" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
               }`}
             >
               <Building2 className="w-3.5 h-3.5 shrink-0" />
               สาขา ({branches.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("retention")}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
+                tab === "retention" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
+              }`}
+            >
+              <Database className="w-3.5 h-3.5 shrink-0" />
+              จัดการข้อมูล
             </button>
           </div>
         )}
@@ -623,7 +722,7 @@ export function AdminWorkspace({
             </>
           )}
         </div>
-      ) : (
+      ) : tab === "branches" ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
           <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs h-fit">
             <h2 className="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
@@ -696,6 +795,210 @@ export function AdminWorkspace({
               ))}
             </div>
           </div>
+        </div>
+      ) : (
+        <div className="space-y-4 sm:space-y-5">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                <Database className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-emerald-950">
+                  ระบบล้างข้อมูลรายวันอัตโนมัติ (Retention Policy)
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-800 mt-0.5">
+                  {retentionPreview?.autoCleanupSchedule ??
+                    "อัตโนมัติวันที่ 1 ของทุกเดือน เวลา 03:00 น. (เก็บข้อมูลย้อนหลัง 2 ปี)"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => loadRetentionPreview(retentionDays)}
+              disabled={retentionLoading || retentionRunning}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 cursor-pointer disabled:opacity-60 shrink-0"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${retentionLoading ? "animate-spin" : ""}`}
+              />
+              รีเฟรชข้อมูล
+            </button>
+          </div>
+
+          {retentionLoading && !retentionPreview ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+              <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-600" />
+              กำลังคำนวณปริมาณข้อมูลในฐานข้อมูล...
+            </div>
+          ) : retentionPreview ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                  <div className="text-xs font-medium text-slate-500">
+                    แถวยอดขายทั้งหมด (sales_entries)
+                  </div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                    {retentionPreview.currentTotals.salesEntries.toLocaleString("th-TH")}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    บันทึกผลัด {retentionPreview.currentTotals.shiftSubmissions.toLocaleString("th-TH")} แถว
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                  <div className="text-xs font-medium text-slate-500">
+                    วันที่ข้อมูลเก่าสุดในระบบ
+                  </div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1 font-mono">
+                    {retentionPreview.oldestSaleDate ?? "—"}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    แถวสินค้าทั้งหมด {retentionPreview.currentTotals.productRows.toLocaleString("th-TH")} รายการ
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                  <div className="text-xs font-medium text-slate-500">
+                    ประมาณการพื้นที่ตารางยอดขาย
+                  </div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                    {retentionPreview.currentTotals.estimatedStorageKb >= 1024
+                      ? `${(retentionPreview.currentTotals.estimatedStorageKb / 1024).toFixed(2)} MB`
+                      : `${retentionPreview.currentTotals.estimatedStorageKb.toLocaleString("th-TH")} KB`}
+                  </div>
+                  <div className="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-600 rounded-full transition-all"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.max(
+                            1,
+                            ((retentionPreview.currentTotals.estimatedStorageKb /
+                              1024) /
+                              440) *
+                              100
+                          )
+                        ).toFixed(1)}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    เทียบโควตาข้อมูลจริง Free Plan (~440 MB จาก 500 MB)
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                      ล้างข้อมูลเก่าด้วยตนเอง (Manual Cleanup)
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      เลือกระยะเวลาที่ต้องการเก็บไว้ แล้วตรวจสอบจำนวนแถวก่อนกดลบ
+                    </p>
+                  </div>
+                  <div className="flex w-full sm:w-auto bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setRetentionDays(365)}
+                      disabled={retentionRunning}
+                      className={`flex-1 sm:flex-initial px-3.5 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
+                        retentionDays === 365
+                          ? "bg-white text-slate-900 shadow-xs"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      เก่ากว่า 1 ปี (365 วัน)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRetentionDays(730)}
+                      disabled={retentionRunning}
+                      className={`flex-1 sm:flex-initial px-3.5 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
+                        retentionDays === 730
+                          ? "bg-white text-slate-900 shadow-xs"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      เก่ากว่า 2 ปี (730 วัน)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="text-xs font-semibold text-slate-700 mb-3">
+                    รายการที่จะถูกลบ (ก่อนวันที่{" "}
+                    <span className="font-mono text-slate-900">
+                      {retentionPreview.cutoffDate}
+                    </span>
+                    )
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                    <div className="bg-white rounded-lg border border-slate-200 p-3">
+                      <div className="text-lg font-bold text-slate-900 tabular-nums">
+                        {retentionPreview.countsToDelete.salesEntries.toLocaleString("th-TH")}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        sales_entries
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-lg border border-slate-200 p-3">
+                      <div className="text-lg font-bold text-slate-900 tabular-nums">
+                        {retentionPreview.countsToDelete.shiftSubmissions.toLocaleString("th-TH")}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        shift_submissions
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-lg border border-slate-200 p-3">
+                      <div className="text-lg font-bold text-slate-900 tabular-nums">
+                        {retentionPreview.countsToDelete.dailySheetRows.toLocaleString("th-TH")}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        daily_sheet_rows
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-lg border border-slate-200 p-3">
+                      <div className="text-lg font-bold text-slate-900 tabular-nums">
+                        {retentionPreview.countsToDelete.stoppedProductRows.toLocaleString("th-TH")}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        สินค้าที่หยุดใช้แล้ว
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                  <p className="text-xs text-slate-600">
+                    ปลอดภัย: ระบบจะ<strong>ไม่ลบ</strong>สาขา, บัญชีผู้ใช้, และแถวสินค้ามาตรฐาน 11 รายการ
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleRunRetentionCleanup}
+                    disabled={
+                      retentionRunning ||
+                      retentionLoading ||
+                      retentionPreview.countsToDelete.total === 0
+                    }
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                  >
+                    {retentionRunning ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-4 h-4" />
+                    )}
+                    {retentionPreview.countsToDelete.total === 0
+                      ? "ไม่มีข้อมูลที่เกินกำหนด"
+                      : `ลบข้อมูลเก่ากว่า ${retentionDays === 365 ? "1" : "2"} ปี (${retentionPreview.countsToDelete.total.toLocaleString("th-TH")})`}
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : null}
         </div>
       )}
 

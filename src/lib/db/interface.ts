@@ -5,6 +5,8 @@ import type {
   EditableShiftType,
   EntryInput,
   ProductRow,
+  RetentionCleanupPreview,
+  RetentionCleanupResult,
   SheetPayload,
   ShiftSubmission,
   ShiftType,
@@ -122,4 +124,8 @@ export interface DataRepository {
   // Charts & Sheet
   getChartsData(query: ChartsQuery): Promise<ChartsPayload>;
   getSheetData(date: string, viewer: UserProfile): Promise<SheetPayload>;
+
+  // Data Retention / Cleanup
+  getRetentionPreview(retentionDays: number): Promise<RetentionCleanupPreview>;
+  cleanupOldSalesData(retentionDays: number): Promise<RetentionCleanupResult>;
 }

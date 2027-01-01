@@ -340,3 +340,24 @@ export function resolveCustomRowUnits(input: {
   }
   return null;
 }
+
+export const DEFAULT_RETENTION_DAYS = 730;
+export const ALLOWED_RETENTION_DAYS = [365, 730] as const;
+export const MIN_RETENTION_DAYS = 365;
+export const AUTO_RETENTION_SCHEDULE_LABEL =
+  "อัตโนมัติวันที่ 1 ของทุกเดือน เวลา 03:00 น. (เก็บข้อมูลย้อนหลัง 2 ปี)";
+
+export function estimateStorageKb(counts: {
+  salesEntries: number;
+  shiftSubmissions: number;
+  dailySheetRows: number;
+  productRows: number;
+}): number {
+  return Math.round(
+    (counts.salesEntries * 380 +
+      counts.shiftSubmissions * 320 +
+      counts.dailySheetRows * 160 +
+      counts.productRows * 240) /
+      1024
+  );
+}

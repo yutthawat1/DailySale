@@ -334,3 +334,75 @@ CREATE POLICY "sales_entries_write_by_role" ON public.sales_entries
     public.current_user_role() IN ('admin', 'fc')
     OR (public.current_user_role() IN ('user', 'mg') AND branch_code = public.current_user_branch())
   );
+
+-- ============================================================================
+-- Automatic Data Retention Cleanup (Default: keep 730 days / 2 years)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.cleanup_old_sales_data(retention_days INT DEFAULT 730)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_cutoff DATE;
+  v_deleted_sales INT := 0;
+  v_deleted_subs INT := 0;
+  v_deleted_sheet_rows INT := 0;
+  v_deleted_products INT := 0;
+BEGIN
+  IF retention_days < 365 THEN
+    RAISE EXCEPTION 'retention_days must be at least 365 days';
+  END IF;
+
+  v_cutoff := (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date - retention_days;
+
+  DELETE FROM public.sales_entries
+  WHERE sale_date < v_cutoff;
+  GET DIAGNOSTICS v_deleted_sales = ROW_COUNT;
+
+  DELETE FROM public.shift_submissions
+  WHERE sale_date < v_cutoff;
+  GET DIAGNOSTICS v_deleted_subs = ROW_COUNT;
+
+  DELETE FROM public.daily_sheet_rows
+  WHERE sale_date < v_cutoff;
+  GET DIAGNOSTICS v_deleted_sheet_rows = ROW_COUNT;
+
+  DELETE FROM public.product_rows pr
+  WHERE pr.is_fixed = false
+    AND pr.stopped_after_date IS NOT NULL
+    AND pr.stopped_after_date < v_cutoff
+    AND NOT EXISTS (
+      SELECT 1 FROM public.sales_entries se WHERE se.row_id = pr.id
+    );
+  GET DIAGNOSTICS v_deleted_products = ROW_COUNT;
+
+  RETURN jsonb_build_object(
+    'retention_days', retention_days,
+    'cutoff_date', v_cutoff,
+    'deleted_sales_entries', v_deleted_sales,
+    'deleted_shift_submissions', v_deleted_subs,
+    'deleted_daily_sheet_rows', v_deleted_sheet_rows,
+    'deleted_stopped_product_rows', v_deleted_products,
+    'executed_at', now()
+  );
+END;
+$$;
+
+-- Optional Supabase pg_cron schedule (1st of every month at 03:00 Asia/Bangkok = 20:00 UTC)
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
+    PERFORM cron.unschedule('dailysale_retention_cleanup')
+    WHERE EXISTS (
+      SELECT 1 FROM cron.job WHERE jobname = 'dailysale_retention_cleanup'
+    );
+
+    PERFORM cron.schedule(
+      'dailysale_retention_cleanup',
+      '0 20 1 * *',
+      $job$SELECT public.cleanup_old_sales_data(730);$job$
+    );
+  END IF;
+END $$;

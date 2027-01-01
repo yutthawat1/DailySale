@@ -10,10 +10,13 @@ import {
   setCached,
 } from "../cache";
 import {
+  AUTO_RETENTION_SCHEDULE_LABEL,
   FIXED_ROW_IDS,
+  MIN_RETENTION_DAYS,
   addDays,
   compareBranchCodes,
   daysBetween,
+  estimateStorageKb,
   formatThaiDateShort,
   getBangkokToday,
   maxHistoryDaysForRole,
@@ -30,6 +33,8 @@ import type {
   EntryInput,
   ProductComparisonPoint,
   ProductRow,
+  RetentionCleanupPreview,
+  RetentionCleanupResult,
   SalesEntry,
   SheetPayload,
   ShiftComparisonPoint,
@@ -1473,6 +1478,235 @@ export const supabaseRepo: DataRepository = {
       ...payload,
       availableDates: payload.availableDates.slice(0, visibleDaysCount),
       maxHistoryDays,
+    };
+  },
+
+  async getRetentionPreview(
+    retentionDays: number
+  ): Promise<RetentionCleanupPreview> {
+    if (
+      !Number.isInteger(retentionDays) ||
+      retentionDays < MIN_RETENTION_DAYS
+    ) {
+      throw new AppError(
+        "ระยะเวลาเก็บข้อมูลต้องไม่น้อยกว่า 365 วัน (1 ปี)",
+        400
+      );
+    }
+
+    const cutoffDate = addDays(getBangkokToday(), -retentionDays);
+    const supabase = getAdminClient();
+
+    const [
+      salesTotalRes,
+      salesOldRes,
+      subTotalRes,
+      subOldRes,
+      sheetTotalRes,
+      sheetOldRes,
+      prodTotalRes,
+      prodCandidatesRes,
+      oldestSaleRes,
+    ] = await Promise.all([
+      supabase.from("sales_entries").select("id", { count: "exact", head: true }),
+      supabase
+        .from("sales_entries")
+        .select("id", { count: "exact", head: true })
+        .lt("sale_date", cutoffDate),
+      supabase
+        .from("shift_submissions")
+        .select("id", { count: "exact", head: true }),
+      supabase
+        .from("shift_submissions")
+        .select("id", { count: "exact", head: true })
+        .lt("sale_date", cutoffDate),
+      supabase
+        .from("daily_sheet_rows")
+        .select("row_id", { count: "exact", head: true }),
+      supabase
+        .from("daily_sheet_rows")
+        .select("row_id", { count: "exact", head: true })
+        .lt("sale_date", cutoffDate),
+      supabase.from("product_rows").select("id", { count: "exact", head: true }),
+      supabase
+        .from("product_rows")
+        .select("id")
+        .eq("is_fixed", false)
+        .not("stopped_after_date", "is", null)
+        .lt("stopped_after_date", cutoffDate),
+      supabase
+        .from("sales_entries")
+        .select("sale_date")
+        .order("sale_date", { ascending: true })
+        .limit(1),
+    ]);
+
+    for (const err of [
+      salesTotalRes.error,
+      salesOldRes.error,
+      subTotalRes.error,
+      subOldRes.error,
+      sheetTotalRes.error,
+      sheetOldRes.error,
+      prodTotalRes.error,
+      prodCandidatesRes.error,
+      oldestSaleRes.error,
+    ]) {
+      if (err) throw new AppError(err.message, 500);
+    }
+
+    const candidateIds = (prodCandidatesRes.data ?? [])
+      .map((r) => String(r.id))
+      .filter((id) => !FIXED_ROW_IDS.has(id));
+
+    let stoppedProductRowsToDelete = 0;
+    if (candidateIds.length > 0) {
+      const { data: activeRefs, error: refErr } = await supabase
+        .from("sales_entries")
+        .select("row_id")
+        .in("row_id", candidateIds)
+        .gte("sale_date", cutoffDate);
+      if (refErr) throw new AppError(refErr.message, 500);
+      const protectedIds = new Set(
+        (activeRefs ?? []).map((r) => String(r.row_id))
+      );
+      stoppedProductRowsToDelete = candidateIds.filter(
+        (id) => !protectedIds.has(id)
+      ).length;
+    }
+
+    const countsToDelete = {
+      salesEntries: salesOldRes.count ?? 0,
+      shiftSubmissions: subOldRes.count ?? 0,
+      dailySheetRows: sheetOldRes.count ?? 0,
+      stoppedProductRows: stoppedProductRowsToDelete,
+      total: 0,
+    };
+    countsToDelete.total =
+      countsToDelete.salesEntries +
+      countsToDelete.shiftSubmissions +
+      countsToDelete.dailySheetRows +
+      countsToDelete.stoppedProductRows;
+
+    const currentCounts = {
+      salesEntries: salesTotalRes.count ?? 0,
+      shiftSubmissions: subTotalRes.count ?? 0,
+      dailySheetRows: sheetTotalRes.count ?? 0,
+      productRows: prodTotalRes.count ?? 0,
+    };
+
+    const oldestSaleDate =
+      oldestSaleRes.data && oldestSaleRes.data.length > 0
+        ? String(oldestSaleRes.data[0].sale_date)
+        : null;
+
+    return {
+      retentionDays,
+      cutoffDate,
+      countsToDelete,
+      currentTotals: {
+        ...currentCounts,
+        estimatedStorageKb: estimateStorageKb(currentCounts),
+      },
+      oldestSaleDate,
+      autoCleanupSchedule: AUTO_RETENTION_SCHEDULE_LABEL,
+    };
+  },
+
+  async cleanupOldSalesData(
+    retentionDays: number
+  ): Promise<RetentionCleanupResult> {
+    if (
+      !Number.isInteger(retentionDays) ||
+      retentionDays < MIN_RETENTION_DAYS
+    ) {
+      throw new AppError(
+        "ระยะเวลาเก็บข้อมูลต้องไม่น้อยกว่า 365 วัน (1 ปี)",
+        400
+      );
+    }
+
+    const cutoffDate = addDays(getBangkokToday(), -retentionDays);
+    const supabase = getAdminClient();
+
+    // 1. Delete old sales_entries
+    const { count: deletedSales, error: salesErr } = await supabase
+      .from("sales_entries")
+      .delete({ count: "exact" })
+      .lt("sale_date", cutoffDate);
+    if (salesErr) throw new AppError(salesErr.message, 500);
+
+    // 2. Delete old shift_submissions
+    const { count: deletedSubs, error: subErr } = await supabase
+      .from("shift_submissions")
+      .delete({ count: "exact" })
+      .lt("sale_date", cutoffDate);
+    if (subErr) throw new AppError(subErr.message, 500);
+
+    // 3. Delete old daily_sheet_rows
+    const { count: deletedSheetRows, error: sheetErr } = await supabase
+      .from("daily_sheet_rows")
+      .delete({ count: "exact" })
+      .lt("sale_date", cutoffDate);
+    if (sheetErr) throw new AppError(sheetErr.message, 500);
+
+    // 4. Delete stopped non-fixed product_rows older than cutoff with zero remaining references
+    const { data: candidates, error: candErr } = await supabase
+      .from("product_rows")
+      .select("id")
+      .eq("is_fixed", false)
+      .not("stopped_after_date", "is", null)
+      .lt("stopped_after_date", cutoffDate);
+    if (candErr) throw new AppError(candErr.message, 500);
+
+    const candidateIds = (candidates ?? [])
+      .map((r) => String(r.id))
+      .filter((id) => !FIXED_ROW_IDS.has(id));
+
+    let deletedProductRows = 0;
+    if (candidateIds.length > 0) {
+      const { data: remainingRefs, error: refErr } = await supabase
+        .from("sales_entries")
+        .select("row_id")
+        .in("row_id", candidateIds);
+      if (refErr) throw new AppError(refErr.message, 500);
+      const stillReferenced = new Set(
+        (remainingRefs ?? []).map((r) => String(r.row_id))
+      );
+      const deletableIds = candidateIds.filter(
+        (id) => !stillReferenced.has(id)
+      );
+      if (deletableIds.length > 0) {
+        const { count: delProdCount, error: delProdErr } = await supabase
+          .from("product_rows")
+          .delete({ count: "exact" })
+          .in("id", deletableIds);
+        if (delProdErr) throw new AppError(delProdErr.message, 500);
+        deletedProductRows = delProdCount ?? 0;
+      }
+    }
+
+    invalidateSalesDataCaches();
+    invalidateRowCaches();
+
+    const deleted = {
+      salesEntries: deletedSales ?? 0,
+      shiftSubmissions: deletedSubs ?? 0,
+      dailySheetRows: deletedSheetRows ?? 0,
+      stoppedProductRows: deletedProductRows,
+      total: 0,
+    };
+    deleted.total =
+      deleted.salesEntries +
+      deleted.shiftSubmissions +
+      deleted.dailySheetRows +
+      deleted.stoppedProductRows;
+
+    return {
+      retentionDays,
+      cutoffDate,
+      deleted,
+      executedAt: new Date().toISOString(),
     };
   },
 };

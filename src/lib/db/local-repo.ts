@@ -10,12 +10,15 @@ import {
   invalidateUserCaches,
 } from "../cache";
 import {
+  AUTO_RETENTION_SCHEDULE_LABEL,
   DEFAULT_BRANCHES,
   FIXED_ROW_IDS,
   FIXED_ROWS,
+  MIN_RETENTION_DAYS,
   addDays,
   compareBranchCodes,
   daysBetween,
+  estimateStorageKb,
   formatThaiDateShort,
   getBangkokToday,
   maxHistoryDaysForRole,
@@ -32,6 +35,8 @@ import type {
   EntryInput,
   ProductComparisonPoint,
   ProductRow,
+  RetentionCleanupPreview,
+  RetentionCleanupResult,
   SalesEntry,
   SheetPayload,
   ShiftComparisonPoint,
@@ -1456,6 +1461,146 @@ export const localRepo: DataRepository = {
       availableDates,
       maxHistoryDays,
       googleSheetsConfigured,
+    };
+  },
+
+  async getRetentionPreview(
+    retentionDays: number
+  ): Promise<RetentionCleanupPreview> {
+    if (
+      !Number.isInteger(retentionDays) ||
+      retentionDays < MIN_RETENTION_DAYS
+    ) {
+      throw new AppError(
+        "ระยะเวลาเก็บข้อมูลต้องไม่น้อยกว่า 365 วัน (1 ปี)",
+        400
+      );
+    }
+
+    const db = readDb();
+    const cutoffDate = addDays(getBangkokToday(), -retentionDays);
+
+    const oldSalesCount = db.sales_entries.filter(
+      (e) => e.sale_date < cutoffDate
+    ).length;
+    const oldSubCount = db.shift_submissions.filter(
+      (s) => s.sale_date < cutoffDate
+    ).length;
+    const oldSheetRowCount = db.daily_sheet_rows.filter(
+      (r) => r.sale_date < cutoffDate
+    ).length;
+
+    const keptReferencedIds = new Set(
+      db.sales_entries
+        .filter((e) => e.sale_date >= cutoffDate)
+        .map((e) => e.row_id)
+    );
+    const oldStoppedProductCount = db.product_rows.filter(
+      (r) =>
+        !r.is_fixed &&
+        !FIXED_ROW_IDS.has(r.id) &&
+        r.stopped_after_date !== null &&
+        r.stopped_after_date < cutoffDate &&
+        !keptReferencedIds.has(r.id)
+    ).length;
+
+    const oldestSaleDate = db.sales_entries.reduce<string | null>(
+      (oldest, entry) => {
+        if (!oldest || entry.sale_date < oldest) return entry.sale_date;
+        return oldest;
+      },
+      null
+    );
+
+    const currentCounts = {
+      salesEntries: db.sales_entries.length,
+      shiftSubmissions: db.shift_submissions.length,
+      dailySheetRows: db.daily_sheet_rows.length,
+      productRows: db.product_rows.length,
+    };
+
+    return {
+      retentionDays,
+      cutoffDate,
+      countsToDelete: {
+        salesEntries: oldSalesCount,
+        shiftSubmissions: oldSubCount,
+        dailySheetRows: oldSheetRowCount,
+        stoppedProductRows: oldStoppedProductCount,
+        total:
+          oldSalesCount + oldSubCount + oldSheetRowCount + oldStoppedProductCount,
+      },
+      currentTotals: {
+        ...currentCounts,
+        estimatedStorageKb: estimateStorageKb(currentCounts),
+      },
+      oldestSaleDate,
+      autoCleanupSchedule: AUTO_RETENTION_SCHEDULE_LABEL,
+    };
+  },
+
+  async cleanupOldSalesData(
+    retentionDays: number
+  ): Promise<RetentionCleanupResult> {
+    if (
+      !Number.isInteger(retentionDays) ||
+      retentionDays < MIN_RETENTION_DAYS
+    ) {
+      throw new AppError(
+        "ระยะเวลาเก็บข้อมูลต้องไม่น้อยกว่า 365 วัน (1 ปี)",
+        400
+      );
+    }
+
+    const db = readDb();
+    const cutoffDate = addDays(getBangkokToday(), -retentionDays);
+
+    const prevSalesLen = db.sales_entries.length;
+    db.sales_entries = db.sales_entries.filter(
+      (e) => e.sale_date >= cutoffDate
+    );
+    const deletedSales = prevSalesLen - db.sales_entries.length;
+
+    const prevSubLen = db.shift_submissions.length;
+    db.shift_submissions = db.shift_submissions.filter(
+      (s) => s.sale_date >= cutoffDate
+    );
+    const deletedSubs = prevSubLen - db.shift_submissions.length;
+
+    const prevSheetLen = db.daily_sheet_rows.length;
+    db.daily_sheet_rows = db.daily_sheet_rows.filter(
+      (r) => r.sale_date >= cutoffDate
+    );
+    const deletedSheetRows = prevSheetLen - db.daily_sheet_rows.length;
+
+    const stillReferenced = new Set(db.sales_entries.map((e) => e.row_id));
+    const prevProdLen = db.product_rows.length;
+    db.product_rows = db.product_rows.filter(
+      (r) =>
+        r.is_fixed ||
+        FIXED_ROW_IDS.has(r.id) ||
+        r.stopped_after_date === null ||
+        r.stopped_after_date >= cutoffDate ||
+        stillReferenced.has(r.id)
+    );
+    const deletedProductRows = prevProdLen - db.product_rows.length;
+
+    writeDb(db);
+    invalidateSalesDataCaches();
+    invalidateRowCaches();
+
+    return {
+      retentionDays,
+      cutoffDate,
+      deleted: {
+        salesEntries: deletedSales,
+        shiftSubmissions: deletedSubs,
+        dailySheetRows: deletedSheetRows,
+        stoppedProductRows: deletedProductRows,
+        total:
+          deletedSales + deletedSubs + deletedSheetRows + deletedProductRows,
+      },
+      executedAt: new Date().toISOString(),
     };
   },
 };
