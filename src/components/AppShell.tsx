@@ -164,7 +164,7 @@ export function AppShell({ user, isDemoMode, children }: AppShellProps) {
         </div>
       )}
 
-      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-xs">
+      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-xs">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
             <Link href="/" className="shrink-0 hover:opacity-90 transition-opacity">
