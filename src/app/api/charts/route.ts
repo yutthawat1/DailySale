@@ -10,7 +10,10 @@ export async function GET(request: NextRequest) {
     const user = await requireAuth();
     const { searchParams } = new URL(request.url);
     const dateParam = searchParams.get("date") ?? getBangkokToday();
-    const daysParam = Number(searchParams.get("days") ?? (user.role === "user" ? "7" : "30"));
+    const daysParam = Number(
+      searchParams.get("days") ??
+        (user.role === "user" || user.role === "mg" ? "7" : "30")
+    );
     const rowId = searchParams.get("rowId") ?? "fixed_sales";
     const shiftMetricRowId = searchParams.get("shiftMetricRowId") ?? "fixed_sales";
     const shiftParam = (searchParams.get("shift") ?? "total") as ShiftType;

@@ -24,7 +24,7 @@ export default async function SheetPage() {
             ไม่มีสิทธิ์เข้าถึงหน้า Google Sheet
           </h1>
           <p className="text-sm text-slate-500 mt-2 mb-6">
-            หน้านี้สงวนไว้สำหรับผู้ใช้งานระดับ FC และ Admin เท่านั้น
+            หน้านี้สงวนไว้สำหรับผู้ใช้งานระดับ MG, FC และ Admin เท่านั้น
           </p>
           <Link
             href="/"

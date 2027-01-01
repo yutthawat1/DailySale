@@ -37,13 +37,13 @@ export function AppShell({ user, isDemoMode, children }: AppShellProps) {
       href: "/sheet",
       label: "Google Sheet",
       icon: FileSpreadsheet,
-      show: user.role === "admin" || user.role === "fc",
+      show: user.role === "admin" || user.role === "fc" || user.role === "mg",
     },
     {
       href: "/admin",
       label: "จัดการผู้ใช้",
       icon: ShieldCheck,
-      show: user.role === "admin",
+      show: user.role === "admin" || user.role === "mg",
     },
   ].filter((item) => item.show);
 
@@ -63,7 +63,9 @@ export function AppShell({ user, isDemoMode, children }: AppShellProps) {
       ? "bg-rose-100 text-rose-700 border-rose-200"
       : user.role === "fc"
         ? "bg-amber-100 text-amber-800 border-amber-200"
-        : "bg-emerald-100 text-emerald-700 border-emerald-200";
+        : user.role === "mg"
+          ? "bg-indigo-100 text-indigo-700 border-indigo-200"
+          : "bg-emerald-100 text-emerald-700 border-emerald-200";
 
   return (
     <div className="min-h-screen flex flex-col">

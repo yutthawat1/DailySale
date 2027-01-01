@@ -51,12 +51,38 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   position TEXT NOT NULL CHECK (
     position IN ('Admin', 'FC', 'ผู้จัดการร้าน', 'ผู้ช่วยผู้จัดการร้าน', 'พนักงานธรรมดา')
   ),
-  role TEXT NOT NULL CHECK (role IN ('admin', 'fc', 'user')),
+  role TEXT NOT NULL CHECK (role IN ('admin', 'fc', 'mg', 'user')),
   branch_code TEXT REFERENCES public.branches(branch_code) ON UPDATE CASCADE ON DELETE SET NULL,
   is_banned BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Safe migration to support new 'mg' role for ผู้จัดการร้าน
+DO $$
+DECLARE
+  r RECORD;
+BEGIN
+  FOR r IN
+    SELECT c.conname
+    FROM pg_constraint c
+    JOIN pg_class t ON c.conrelid = t.oid
+    JOIN pg_namespace n ON t.relnamespace = n.oid
+    WHERE n.nspname = 'public'
+      AND t.relname = 'profiles'
+      AND c.contype = 'c'
+      AND pg_get_constraintdef(c.oid) ILIKE '%role%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS %I', r.conname);
+  END LOOP;
+
+  ALTER TABLE public.profiles
+    ADD CONSTRAINT profiles_role_check CHECK (role IN ('admin', 'fc', 'mg', 'user'));
+
+  UPDATE public.profiles
+  SET role = 'mg'
+  WHERE position = 'ผู้จัดการร้าน' AND role <> 'mg';
+END $$;
 
 -- 3. Product Rows Table (11 แถวคงที่ที่ลบไม่ได้ + แถวสินค้าที่ผู้ใช้เพิ่ม/ลบได้)
 CREATE TABLE IF NOT EXISTS public.product_rows (
@@ -208,6 +234,24 @@ CREATE POLICY "profiles_read_self_or_admin_fc" ON public.profiles
   FOR SELECT USING (
     id = auth.uid()
     OR public.current_user_role() IN ('admin', 'fc')
+    OR (
+      public.current_user_role() = 'mg'
+      AND branch_code = public.current_user_branch()
+      AND role NOT IN ('admin', 'fc')
+    )
+  );
+
+DROP POLICY IF EXISTS "profiles_update_mg_branch" ON public.profiles;
+CREATE POLICY "profiles_update_mg_branch" ON public.profiles
+  FOR UPDATE USING (
+    public.current_user_role() = 'mg'
+    AND branch_code = public.current_user_branch()
+    AND role NOT IN ('admin', 'fc')
+  )
+  WITH CHECK (
+    public.current_user_role() = 'mg'
+    AND branch_code = public.current_user_branch()
+    AND role NOT IN ('admin', 'fc')
   );
 
 DROP POLICY IF EXISTS "profiles_manage_admin" ON public.profiles;
@@ -239,7 +283,7 @@ CREATE POLICY "daily_sheet_rows_all_active" ON public.daily_sheet_rows
 DROP POLICY IF EXISTS "shift_submissions_read_by_role" ON public.shift_submissions;
 CREATE POLICY "shift_submissions_read_by_role" ON public.shift_submissions
   FOR SELECT USING (
-    public.current_user_role() IN ('admin', 'fc')
+    public.current_user_role() IN ('admin', 'fc', 'mg')
     OR (public.current_user_role() = 'user' AND branch_code = public.current_user_branch())
   );
 
@@ -247,25 +291,25 @@ DROP POLICY IF EXISTS "shift_submissions_insert_by_role" ON public.shift_submiss
 CREATE POLICY "shift_submissions_insert_by_role" ON public.shift_submissions
   FOR INSERT WITH CHECK (
     public.current_user_role() IN ('admin', 'fc')
-    OR (public.current_user_role() = 'user' AND branch_code = public.current_user_branch())
+    OR (public.current_user_role() IN ('user', 'mg') AND branch_code = public.current_user_branch())
   );
 
 DROP POLICY IF EXISTS "shift_submissions_update_by_role" ON public.shift_submissions;
 CREATE POLICY "shift_submissions_update_by_role" ON public.shift_submissions
   FOR UPDATE USING (
     public.current_user_role() IN ('admin', 'fc')
-    OR (public.current_user_role() = 'user' AND branch_code = public.current_user_branch())
+    OR (public.current_user_role() IN ('user', 'mg') AND branch_code = public.current_user_branch())
   )
   WITH CHECK (
     public.current_user_role() IN ('admin', 'fc')
-    OR (public.current_user_role() = 'user' AND branch_code = public.current_user_branch())
+    OR (public.current_user_role() IN ('user', 'mg') AND branch_code = public.current_user_branch())
   );
 
 -- Sales entries policies
 DROP POLICY IF EXISTS "sales_entries_read_by_role" ON public.sales_entries;
 CREATE POLICY "sales_entries_read_by_role" ON public.sales_entries
   FOR SELECT USING (
-    public.current_user_role() IN ('admin', 'fc')
+    public.current_user_role() IN ('admin', 'fc', 'mg')
     OR (public.current_user_role() = 'user' AND branch_code = public.current_user_branch())
   );
 
@@ -273,9 +317,9 @@ DROP POLICY IF EXISTS "sales_entries_write_by_role" ON public.sales_entries;
 CREATE POLICY "sales_entries_write_by_role" ON public.sales_entries
   FOR ALL USING (
     public.current_user_role() IN ('admin', 'fc')
-    OR (public.current_user_role() = 'user' AND branch_code = public.current_user_branch())
+    OR (public.current_user_role() IN ('user', 'mg') AND branch_code = public.current_user_branch())
   )
   WITH CHECK (
     public.current_user_role() IN ('admin', 'fc')
-    OR (public.current_user_role() = 'user' AND branch_code = public.current_user_branch())
+    OR (public.current_user_role() IN ('user', 'mg') AND branch_code = public.current_user_branch())
   );

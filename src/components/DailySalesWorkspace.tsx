@@ -307,11 +307,12 @@ export function DailySalesWorkspace({
   initialDate,
   initialData,
 }: DailySalesWorkspaceProps) {
+  const isBranchLocked = user.role === "user" || user.role === "mg";
   const [date, setDate] = useState<string>(
     () => initialDate ?? initialData?.date ?? getBangkokToday()
   );
   const [selectedBranch, setSelectedBranch] = useState<string>(() => {
-    if (user.role === "user") return user.branch_code ?? "";
+    if (isBranchLocked) return user.branch_code ?? "";
     return initialData?.branches[0]?.branch_code ?? user.branch_code ?? "";
   });
   const [selectedShift, setSelectedShift] =
@@ -347,7 +348,7 @@ export function DailySalesWorkspace({
           setData(cached);
           setLoading(false);
           setSelectedBranch((prev) => {
-            if (user.role === "user") return user.branch_code ?? "";
+            if (isBranchLocked) return user.branch_code ?? "";
             if (prev && cached.branches.some((b) => b.branch_code === prev)) {
               return prev;
             }
@@ -372,7 +373,7 @@ export function DailySalesWorkspace({
         setData(payload);
 
         setSelectedBranch((prev) => {
-          if (user.role === "user") return user.branch_code ?? "";
+          if (isBranchLocked) return user.branch_code ?? "";
           if (prev && payload.branches.some((b) => b.branch_code === prev)) {
             return prev;
           }
@@ -384,7 +385,7 @@ export function DailySalesWorkspace({
         setLoading(false);
       }
     },
-    [user.branch_code, user.id, user.role]
+    [isBranchLocked, user.branch_code, user.id]
   );
 
   useEffect(() => {
@@ -632,7 +633,7 @@ export function DailySalesWorkspace({
             {/* Branch selector */}
             <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
               <label className="text-xs font-medium text-slate-600">สาขา</label>
-              {user.role === "user" ? (
+              {isBranchLocked ? (
                 <span className="text-sm font-semibold text-emerald-700">
                   {user.branch_code ?? "ไม่ได้ระบุ"}
                 </span>

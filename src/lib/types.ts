@@ -1,4 +1,4 @@
-export type UserRole = "admin" | "fc" | "user";
+export type UserRole = "admin" | "fc" | "mg" | "user";
 
 export type UserPosition =
   | "Admin"

@@ -17,7 +17,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { ALL_POSITIONS, roleLabel } from "@/lib/constants";
+import { ALL_POSITIONS, MG_ASSIGNABLE_POSITIONS, roleLabel } from "@/lib/constants";
 import { AdminTableSkeleton } from "@/components/Skeletons";
 import type { Branch, UserPosition, UserProfile } from "@/lib/types";
 
@@ -32,13 +32,15 @@ export function AdminWorkspace({
   initialUsers,
   initialBranches,
 }: AdminWorkspaceProps) {
+  const isAdmin = currentAdmin.role === "admin";
+  const isMg = currentAdmin.role === "mg";
   const [tab, setTab] = useState<"users" | "branches">("users");
   const [users, setUsers] = useState<UserProfile[]>(initialUsers ?? []);
   const [branches, setBranches] = useState<Branch[]>(initialBranches ?? []);
   const [loading, setLoading] = useState(!initialUsers);
   const skipInitialFetch = useRef(Boolean(initialUsers));
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"all" | "admin" | "fc" | "user">("all");
+  const [roleFilter, setRoleFilter] = useState<"all" | "admin" | "fc" | "mg" | "user">("all");
   const [banner, setBanner] = useState<{
     type: "success" | "error";
     text: string;
@@ -104,8 +106,12 @@ export function AdminWorkspace({
     setFormName("");
     setFormEmail("");
     setFormPassword("");
-    setFormPosition("FC");
-    setFormBranch(branches[0]?.branch_code ?? "5400");
+    setFormPosition(isAdmin ? "FC" : "พนักงานธรรมดา");
+    setFormBranch(
+      isAdmin
+        ? branches[0]?.branch_code ?? "5400"
+        : currentAdmin.branch_code ?? ""
+    );
     setModalOpen(true);
   }
 
@@ -259,41 +265,51 @@ export function AdminWorkspace({
     <div className="space-y-4 sm:space-y-6">
       <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs shrink-0">
+          <div
+            className={`w-10 h-10 rounded-xl text-white flex items-center justify-center shadow-xs shrink-0 ${
+              isAdmin ? "bg-rose-600" : "bg-indigo-600"
+            }`}
+          >
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">
-              จัดการผู้ใช้งานและสาขา (Admin)
+              {isAdmin
+                ? "จัดการผู้ใช้งานและสาขา (Admin)"
+                : `จัดการผู้ใช้งานสาขา ${currentAdmin.branch_code ?? "—"} (MG)`}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              เพิ่ม ลบ แบน แก้ไขข้อมูลผู้ใช้ทุกคน และสามารถเพิ่ม FC ได้มากกว่า 1 คน
+              {isAdmin
+                ? "เพิ่ม ลบ แบน แก้ไขข้อมูลผู้ใช้ทุกคน และสามารถเพิ่ม FC ได้มากกว่า 1 คน"
+                : "เพิ่ม แก้ไข และแบนผู้ใช้งานในสาขาของตนเองได้ (ไม่สามารถลบบัญชีผู้ใช้ได้)"}
             </p>
           </div>
         </div>
 
-        <div className="flex w-full sm:w-auto bg-slate-100 p-1 rounded-xl text-xs font-semibold shrink-0">
-          <button
-            type="button"
-            onClick={() => setTab("users")}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
-              tab === "users" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
-            }`}
-          >
-            <Users className="w-3.5 h-3.5 shrink-0" />
-            ผู้ใช้งาน ({users.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("branches")}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
-              tab === "branches" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5 shrink-0" />
-            สาขา ({branches.length})
-          </button>
-        </div>
+        {isAdmin && (
+          <div className="flex w-full sm:w-auto bg-slate-100 p-1 rounded-xl text-xs font-semibold shrink-0">
+            <button
+              type="button"
+              onClick={() => setTab("users")}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
+                tab === "users" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              ผู้ใช้งาน ({users.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("branches")}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg cursor-pointer whitespace-nowrap ${
+                tab === "branches" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5 shrink-0" />
+              สาขา ({branches.length})
+            </button>
+          </div>
+        )}
       </div>
 
       {banner && (
@@ -320,7 +336,7 @@ export function AdminWorkspace({
         </div>
       )}
 
-      {tab === "users" ? (
+      {!isAdmin || tab === "users" ? (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
@@ -337,13 +353,16 @@ export function AdminWorkspace({
               <select
                 value={roleFilter}
                 onChange={(e) =>
-                  setRoleFilter(e.target.value as "all" | "admin" | "fc" | "user")
+                  setRoleFilter(
+                    e.target.value as "all" | "admin" | "fc" | "mg" | "user"
+                  )
                 }
                 className="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-300 text-base sm:text-sm font-medium text-slate-900 bg-white cursor-pointer"
               >
                 <option value="all">ทุกสิทธิ์</option>
-                <option value="admin">Admin</option>
-                <option value="fc">FC</option>
+                {isAdmin && <option value="admin">Admin</option>}
+                {isAdmin && <option value="fc">FC</option>}
+                <option value="mg">MG</option>
                 <option value="user">ผู้ใช้งานปกติ</option>
               </select>
             </div>
@@ -354,7 +373,7 @@ export function AdminWorkspace({
               className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer shrink-0"
             >
               <UserPlus className="w-4 h-4" />
-              เพิ่มผู้ใช้ / เพิ่ม FC
+              {isAdmin ? "เพิ่มผู้ใช้ / เพิ่ม FC" : "เพิ่มผู้ใช้ในสาขา"}
             </button>
           </div>
 
@@ -409,7 +428,9 @@ export function AdminWorkspace({
                                 ? "bg-rose-50 text-rose-700 border-rose-200"
                                 : u.role === "fc"
                                   ? "bg-amber-50 text-amber-800 border-amber-200"
-                                  : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : u.role === "mg"
+                                    ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
                             }`}
                           >
                             {roleLabel(u.role)}
@@ -454,15 +475,17 @@ export function AdminWorkspace({
                                   </>
                                 )}
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteUser(u)}
-                                className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer shrink-0"
-                                title="ลบผู้ใช้"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                ลบ
-                              </button>
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteUser(u)}
+                                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer shrink-0"
+                                  title="ลบผู้ใช้"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  ลบ
+                                </button>
+                              )}
                             </>
                           )}
                         </div>
@@ -511,7 +534,9 @@ export function AdminWorkspace({
                                     ? "bg-rose-50 text-rose-700 border-rose-200"
                                     : u.role === "fc"
                                       ? "bg-amber-50 text-amber-800 border-amber-200"
-                                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : u.role === "mg"
+                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
                                 }`}
                               >
                                 {roleLabel(u.role)}
@@ -561,14 +586,16 @@ export function AdminWorkspace({
                                         <Ban className="w-4 h-4" />
                                       )}
                                     </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteUser(u)}
-                                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
-                                      title="ลบผู้ใช้"
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </button>
+                                    {isAdmin && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteUser(u)}
+                                        className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                        title="ลบผู้ใช้"
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </button>
+                                    )}
                                   </>
                                 )}
                               </div>
@@ -710,16 +737,17 @@ export function AdminWorkspace({
                 </label>
                 <select
                   value={formPosition}
+                  disabled={isMg && editingUser?.id === currentAdmin.id}
                   onChange={(e) => setFormPosition(e.target.value as UserPosition)}
-                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white"
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white disabled:bg-slate-100 disabled:text-slate-600"
                 >
-                  {ALL_POSITIONS.map((pos) => (
+                  {(isAdmin ? ALL_POSITIONS : MG_ASSIGNABLE_POSITIONS).map((pos) => (
                     <option key={pos} value={pos}>
                       {pos}
                     </option>
                   ))}
                 </select>
-                {formPosition === "FC" && (
+                {isAdmin && formPosition === "FC" && (
                   <p className="text-[11px] text-amber-700 mt-1">
                     Admin สามารถเพิ่มบัญชีระดับ FC ได้มากกว่า 1 คน
                   </p>
@@ -727,23 +755,36 @@ export function AdminWorkspace({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  เลขสาขา (เว้นว่างได้สำหรับ Admin / FC)
+                  {isAdmin
+                    ? "เลขสาขา (เว้นว่างได้สำหรับ Admin / FC)"
+                    : "เลขสาขา (ล็อกตามสาขาของคุณ)"}
                 </label>
-                <input
-                  type="text"
-                  list="admin-branch-options"
-                  value={formBranch}
-                  onChange={(e) => setFormBranch(e.target.value)}
-                  placeholder="เช่น 5400"
-                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white"
-                />
-                <datalist id="admin-branch-options">
-                  {branches.map((b) => (
-                    <option key={b.branch_code} value={b.branch_code}>
-                      {b.branch_name}
-                    </option>
-                  ))}
-                </datalist>
+                {isMg ? (
+                  <input
+                    type="text"
+                    readOnly
+                    value={currentAdmin.branch_code ?? ""}
+                    className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-base sm:text-sm text-slate-600 bg-slate-100"
+                  />
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      list="admin-branch-options"
+                      value={formBranch}
+                      onChange={(e) => setFormBranch(e.target.value)}
+                      placeholder="เช่น 5400"
+                      className="w-full px-3 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-base sm:text-sm text-slate-900 bg-white"
+                    />
+                    <datalist id="admin-branch-options">
+                      {branches.map((b) => (
+                        <option key={b.branch_code} value={b.branch_code}>
+                          {b.branch_name}
+                        </option>
+                      ))}
+                    </datalist>
+                  </>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">

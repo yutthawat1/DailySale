@@ -141,7 +141,7 @@ export const SIGNUP_POSITIONS: {
     value: "ผู้จัดการร้าน",
     label: "ผู้จัดการ",
     radioNumber: 2,
-    description: "สิทธิผู้ใช้ปกติ ประจำสาขาของตนเอง",
+    description: "สิทธิ์ MG ประจำสาขา · ดูยอดขายทุกสาขา, Sheet 7 วัน, จัดการ/แบนผู้ใช้ในสาขา",
   },
   {
     value: "ผู้ช่วยผู้จัดการร้าน",
@@ -160,6 +160,12 @@ export const SIGNUP_POSITIONS: {
 export const ALL_POSITIONS: UserPosition[] = [
   "Admin",
   "FC",
+  "ผู้จัดการร้าน",
+  "ผู้ช่วยผู้จัดการร้าน",
+  "พนักงานธรรมดา",
+];
+
+export const MG_ASSIGNABLE_POSITIONS: UserPosition[] = [
   "ผู้จัดการร้าน",
   "ผู้ช่วยผู้จัดการร้าน",
   "พนักงานธรรมดา",
@@ -198,6 +204,7 @@ export const ALL_SHIFTS: ShiftType[] = [
 export function positionToRole(position: UserPosition): UserRole {
   if (position === "Admin") return "admin";
   if (position === "FC") return "fc";
+  if (position === "ผู้จัดการร้าน") return "mg";
   return "user";
 }
 
@@ -207,6 +214,8 @@ export function roleLabel(role: UserRole): string {
       return "Admin (ผู้ดูแลระบบ)";
     case "fc":
       return "FC";
+    case "mg":
+      return "MG (ผู้จัดการ)";
     default:
       return "ผู้ใช้งานปกติ";
   }
@@ -310,5 +319,6 @@ export function isGmailAddress(email: string): boolean {
 export function maxHistoryDaysForRole(role: UserRole): number | null {
   if (role === "admin") return null;
   if (role === "fc") return 30;
+  if (role === "mg") return 7;
   return 7;
 }

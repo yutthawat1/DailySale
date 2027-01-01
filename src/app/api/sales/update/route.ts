@@ -27,13 +27,15 @@ export async function PATCH(request: Request) {
       throw new AppError("กรุณาเลือกผลัด เช้า บ่าย หรือ ดึก", 400);
     }
 
-    const branch_code =
-      user.role === "user" ? user.branch_code ?? "" : requestedBranch;
+    const isBranchLocked = user.role === "user" || user.role === "mg";
+    const branch_code = isBranchLocked
+      ? user.branch_code ?? ""
+      : requestedBranch;
     if (!branch_code) {
       throw new AppError("กรุณาระบุเลขสาขา", 400);
     }
-    if (user.role === "user" && requestedBranch && requestedBranch !== user.branch_code) {
-      throw new AppError("ผู้ใช้งานปกติสามารถแก้ไขยอดขายได้เฉพาะสาขาของตนเองเท่านั้น", 403);
+    if (isBranchLocked && requestedBranch && requestedBranch !== user.branch_code) {
+      throw new AppError("สามารถแก้ไขยอดขายได้เฉพาะสาขาของตนเองเท่านั้น", 403);
     }
 
     const repo = getRepo();

@@ -119,7 +119,7 @@ function buildSeedDatabase(): LocalDatabase {
       full_name: "สุนิสา รักงาน",
       email: "mgr.5400@gmail.com",
       position: "ผู้จัดการร้าน",
-      role: "user",
+      role: "mg",
       branch_code: "5400",
       is_banned: false,
       password_hash: passwordHash,
@@ -490,6 +490,11 @@ function readDb(): LocalDatabase {
     cachedMtimeMs = fs.statSync(DB_FILE).mtimeMs;
     return seed;
   }
+  for (const u of parsed.users) {
+    if (u.position === "ผู้จัดการร้าน" && u.role === "user") {
+      u.role = "mg";
+    }
+  }
   cachedDb = parsed;
   cachedMtimeMs = stat.mtimeMs;
   return parsed;
@@ -663,7 +668,7 @@ export const localRepo: DataRepository = {
     return db.users
       .map(stripPassword)
       .sort((a, b) => {
-        const rank = { admin: 0, fc: 1, user: 2 };
+        const rank = { admin: 0, fc: 1, mg: 2, user: 3 };
         if (rank[a.role] !== rank[b.role]) return rank[a.role] - rank[b.role];
         return a.full_name.localeCompare(b.full_name, "th");
       });
@@ -1307,12 +1312,17 @@ export const localRepo: DataRepository = {
   async getSheetData(date: string, viewer: UserProfile): Promise<SheetPayload> {
     const db = readDb();
     const today = getBangkokToday();
-    const maxHistoryDays = viewer.role === "admin" ? null : 30;
+    const maxHistoryDays = maxHistoryDaysForRole(viewer.role);
 
-    if (viewer.role === "fc") {
-      const minDate = addDays(today, -29);
+    if (maxHistoryDays !== null) {
+      const minDate = addDays(today, -(maxHistoryDays - 1));
       if (date < minDate) {
-        throw new AppError("สิทธิ์ FC สามารถดูย้อนหลังได้สูงสุด 1 เดือน (30 วัน)", 403);
+        throw new AppError(
+          viewer.role === "mg"
+            ? "สิทธิ์ MG สามารถดูย้อนหลังได้สูงสุด 7 วัน (1 สัปดาห์)"
+            : "สิทธิ์ FC สามารถดูย้อนหลังได้สูงสุด 1 เดือน (30 วัน)",
+          403
+        );
       }
     }
 
@@ -1326,8 +1336,9 @@ export const localRepo: DataRepository = {
     );
     const entries = db.sales_entries.filter((e) => e.sale_date === date);
 
+    const visibleDaysCount = maxHistoryDays ?? 30;
     const availableDates: string[] = [];
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < visibleDaysCount; i++) {
       availableDates.push(addDays(today, -i));
     }
 

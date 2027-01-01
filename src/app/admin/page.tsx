@@ -14,7 +14,7 @@ export default async function AdminPage() {
     redirect("/login");
   }
 
-  if (user.role !== "admin") {
+  if (user.role !== "admin" && user.role !== "mg") {
     return (
       <AppShell user={user} isDemoMode={!isSupabaseConfigured()}>
         <div className="bg-white rounded-2xl border border-rose-200 p-10 text-center max-w-lg mx-auto mt-10">
@@ -23,7 +23,7 @@ export default async function AdminPage() {
             ไม่มีสิทธิ์เข้าถึงหน้าจัดการผู้ใช้
           </h1>
           <p className="text-sm text-slate-500 mt-2 mb-6">
-            หน้านี้สงวนไว้สำหรับผู้ดูแลระบบ (Admin) เท่านั้น
+            หน้านี้สงวนไว้สำหรับ Admin และ MG (ผู้จัดการ) เท่านั้น
           </p>
           <Link
             href="/"
@@ -37,10 +37,25 @@ export default async function AdminPage() {
   }
 
   const repo = getRepo();
-  const [initialUsers, initialBranches] = await Promise.all([
+  const [allUsers, allBranches] = await Promise.all([
     repo.listUsers(),
     repo.listBranches(),
   ]);
+
+  const initialUsers =
+    user.role === "mg"
+      ? allUsers.filter(
+          (u) =>
+            Boolean(user.branch_code) &&
+            u.branch_code === user.branch_code &&
+            u.role !== "admin" &&
+            u.role !== "fc"
+        )
+      : allUsers;
+  const initialBranches =
+    user.role === "mg"
+      ? allBranches.filter((b) => b.branch_code === user.branch_code)
+      : allBranches;
 
   return (
     <AppShell user={user} isDemoMode={!isSupabaseConfigured()}>

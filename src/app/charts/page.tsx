@@ -16,7 +16,7 @@ export default async function ChartsPage() {
   const today = getBangkokToday();
   const initialData = await getRepo().getChartsData({
     date: today,
-    days: user.role === "user" ? 7 : 30,
+    days: user.role === "user" || user.role === "mg" ? 7 : 30,
     rowId: "fixed_sales",
     shift: "total",
     shiftMetricRowId: "fixed_sales",

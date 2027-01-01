@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-error";
 import {
   ALL_POSITIONS,
+  MG_ASSIGNABLE_POSITIONS,
   isGmailAddress,
   positionToRole,
 } from "@/lib/constants";
@@ -11,13 +12,26 @@ import type { UserPosition } from "@/lib/types";
 
 export async function GET() {
   try {
-    await requireRole(["admin"]);
+    const actor = await requireRole(["admin", "mg"]);
     const repo = getRepo();
-    const [users, branches] = await Promise.all([
+    const [allUsers, allBranches] = await Promise.all([
       repo.listUsers(),
       repo.listBranches(),
     ]);
-    return NextResponse.json({ users, branches });
+    if (actor.role === "mg") {
+      const users = allUsers.filter(
+        (u) =>
+          Boolean(actor.branch_code) &&
+          u.branch_code === actor.branch_code &&
+          u.role !== "admin" &&
+          u.role !== "fc"
+      );
+      const branches = allBranches.filter(
+        (b) => b.branch_code === actor.branch_code
+      );
+      return NextResponse.json({ users, branches });
+    }
+    return NextResponse.json({ users: allUsers, branches: allBranches });
   } catch (err) {
     return handleApiError(err);
   }
@@ -25,7 +39,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    await requireRole(["admin"]);
+    const actor = await requireRole(["admin", "mg"]);
     const body = (await request.json()) as {
       full_name?: string;
       email?: string;
@@ -51,6 +65,23 @@ export async function POST(request: Request) {
       throw new AppError("ตำแหน่งไม่ถูกต้อง", 400);
     }
 
+    let effectiveBranchCode = branch_code;
+    if (actor.role === "mg") {
+      if (!actor.branch_code) {
+        throw new AppError("บัญชี MG ของคุณยังไม่ได้ผูกสาขา", 400);
+      }
+      if (!MG_ASSIGNABLE_POSITIONS.includes(position)) {
+        throw new AppError("สิทธิ์ MG ไม่สามารถเพิ่มบัญชีระดับ Admin หรือ FC ได้", 403);
+      }
+      if (branch_code && branch_code !== actor.branch_code) {
+        throw new AppError(
+          "สิทธิ์ MG สามารถเพิ่มผู้ใช้ได้เฉพาะสาขาของตนเองเท่านั้น",
+          403
+        );
+      }
+      effectiveBranchCode = actor.branch_code;
+    }
+
     const repo = getRepo();
     const user = await repo.createUser({
       full_name,
@@ -58,7 +89,7 @@ export async function POST(request: Request) {
       password,
       position,
       role: positionToRole(position),
-      branch_code,
+      branch_code: effectiveBranchCode,
     });
     return NextResponse.json({ user }, { status: 201 });
   } catch (err) {

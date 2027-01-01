@@ -80,6 +80,22 @@ function getAnonClient(): SupabaseClient {
   return cachedAnonClient;
 }
 
+function normalizeProfile(row: UserProfile): UserProfile {
+  if (row.position === "ผู้จัดการร้าน" && row.role === "user") {
+    return { ...row, role: "mg" };
+  }
+  return row;
+}
+
+function isRoleCheckConstraintError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const msg = (err.message ?? "").toLowerCase();
+  return (
+    err.code === "23514" &&
+    (msg.includes("profiles_role_check") || msg.includes("role"))
+  );
+}
+
 function normalizeBranchRow(row: {
   branch_code: string;
   branch_name?: string | null;
@@ -305,7 +321,7 @@ export const supabaseRepo: DataRepository = {
       .select("*")
       .eq("email", email.trim().toLowerCase())
       .maybeSingle();
-    return (data as UserProfile) ?? null;
+    return data ? normalizeProfile(data as UserProfile) : null;
   },
 
   async findUserById(id: string): Promise<UserProfile | null> {
@@ -318,7 +334,7 @@ export const supabaseRepo: DataRepository = {
       .select("*")
       .eq("id", id)
       .maybeSingle();
-    const profile = (data as UserProfile) ?? null;
+    const profile = data ? normalizeProfile(data as UserProfile) : null;
     return setCached(CACHE_KEYS.user(id), profile, CACHE_TTL.USER_MS);
   },
 
@@ -335,7 +351,7 @@ export const supabaseRepo: DataRepository = {
       .select("*")
       .eq("id", data.user.id)
       .maybeSingle();
-    const user = (profile as UserProfile) ?? null;
+    const user = profile ? normalizeProfile(profile as UserProfile) : null;
     if (user) {
       setCached(CACHE_KEYS.user(user.id), user, CACHE_TTL.USER_MS);
     }
@@ -359,11 +375,13 @@ export const supabaseRepo: DataRepository = {
     const supabase = getAdminClient();
     const { data, error } = await supabase.from("profiles").select("*");
     if (error) throw new AppError(error.message, 500);
-    const rank = { admin: 0, fc: 1, user: 2 };
-    return ((data ?? []) as UserProfile[]).sort((a, b) => {
-      if (rank[a.role] !== rank[b.role]) return rank[a.role] - rank[b.role];
-      return a.full_name.localeCompare(b.full_name, "th");
-    });
+    const rank = { admin: 0, fc: 1, mg: 2, user: 3 };
+    return ((data ?? []) as UserProfile[])
+      .map(normalizeProfile)
+      .sort((a, b) => {
+        if (rank[a.role] !== rank[b.role]) return rank[a.role] - rank[b.role];
+        return a.full_name.localeCompare(b.full_name, "th");
+      });
   },
 
   async createUser(input: CreateUserInput): Promise<UserProfile> {
@@ -407,28 +425,42 @@ export const supabaseRepo: DataRepository = {
       throw new AppError(authErr?.message ?? "ไม่สามารถสร้างผู้ใช้ได้", status);
     }
 
-    const { data: profile, error: profErr } = await supabase
+    const profilePayload = {
+      id: authData.user.id,
+      full_name: input.full_name.trim(),
+      email,
+      position: input.position,
+      role: input.role,
+      branch_code: normalizedBranchCode,
+      is_banned: false,
+      updated_at: new Date().toISOString(),
+    };
+
+    let { data: profile, error: profErr } = await supabase
       .from("profiles")
-      .upsert(
-        {
-          id: authData.user.id,
-          full_name: input.full_name.trim(),
-          email,
-          position: input.position,
-          role: input.role,
-          branch_code: normalizedBranchCode,
-          is_banned: false,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "id" }
-      )
+      .upsert(profilePayload, { onConflict: "id" })
       .select("*")
       .single();
+
+    if (
+      profErr &&
+      input.role === "mg" &&
+      isRoleCheckConstraintError(profErr)
+    ) {
+      const retry = await supabase
+        .from("profiles")
+        .upsert({ ...profilePayload, role: "user" }, { onConflict: "id" })
+        .select("*")
+        .single();
+      profile = retry.data;
+      profErr = retry.error;
+    }
+
     if (profErr) {
       await supabase.auth.admin.deleteUser(authData.user.id);
       throw new AppError(profErr.message, 500);
     }
-    const created = profile as UserProfile;
+    const created = normalizeProfile(profile as UserProfile);
     invalidateUserCaches(created.id);
     setCached(CACHE_KEYS.user(created.id), created, CACHE_TTL.USER_MS);
     return created;
@@ -468,14 +500,30 @@ export const supabaseRepo: DataRepository = {
     }
     if (input.is_banned !== undefined) updates.is_banned = input.is_banned;
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("profiles")
       .update(updates)
       .eq("id", id)
       .select("*")
       .single();
+
+    if (
+      error &&
+      input.role === "mg" &&
+      isRoleCheckConstraintError(error)
+    ) {
+      const retry = await supabase
+        .from("profiles")
+        .update({ ...updates, role: "user" })
+        .eq("id", id)
+        .select("*")
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) throw new AppError(error.message, 500);
-    const updated = data as UserProfile;
+    const updated = normalizeProfile(data as UserProfile);
     invalidateUserCaches(id);
     setCached(CACHE_KEYS.user(id), updated, CACHE_TTL.USER_MS);
     return updated;
@@ -1175,20 +1223,27 @@ export const supabaseRepo: DataRepository = {
 
   async getSheetData(date: string, viewer: UserProfile): Promise<SheetPayload> {
     const today = getBangkokToday();
-    const maxHistoryDays = viewer.role === "admin" ? null : 30;
+    const maxHistoryDays = maxHistoryDaysForRole(viewer.role);
 
-    if (viewer.role === "fc") {
-      const minDate = addDays(today, -29);
+    if (maxHistoryDays !== null) {
+      const minDate = addDays(today, -(maxHistoryDays - 1));
       if (date < minDate) {
-        throw new AppError("สิทธิ์ FC สามารถดูย้อนหลังได้สูงสุด 1 เดือน (30 วัน)", 403);
+        throw new AppError(
+          viewer.role === "mg"
+            ? "สิทธิ์ MG สามารถดูย้อนหลังได้สูงสุด 7 วัน (1 สัปดาห์)"
+            : "สิทธิ์ FC สามารถดูย้อนหลังได้สูงสุด 1 เดือน (30 วัน)",
+          403
+        );
       }
     }
 
+    const visibleDaysCount = maxHistoryDays ?? 30;
     const cacheKey = CACHE_KEYS.sheet(date);
     const cached = getCached<SheetPayload>(cacheKey);
     if (cached) {
       return {
         ...cached,
+        availableDates: cached.availableDates.slice(0, visibleDaysCount),
         maxHistoryDays,
       };
     }
@@ -1239,9 +1294,14 @@ export const supabaseRepo: DataRepository = {
       submissions: namedSubs,
       entries: (entries ?? []) as SalesEntry[],
       availableDates,
-      maxHistoryDays,
+      maxHistoryDays: null,
       googleSheetsConfigured,
     };
-    return setCached(cacheKey, payload, CACHE_TTL.DATA_MS);
+    setCached(cacheKey, payload, CACHE_TTL.DATA_MS);
+    return {
+      ...payload,
+      availableDates: payload.availableDates.slice(0, visibleDaysCount),
+      maxHistoryDays,
+    };
   },
 };

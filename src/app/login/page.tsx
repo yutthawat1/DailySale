@@ -197,7 +197,7 @@ export default function LoginPage() {
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
-                <span>สิทธิผู้ใช้งาน 3 ระดับ: Admin, FC และผู้ใช้งานประจำสาขา</span>
+                <span>สิทธิผู้ใช้งาน 4 ระดับ: Admin, FC, MG (ผู้จัดการ) และผู้ใช้งานประจำสาขา</span>
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />

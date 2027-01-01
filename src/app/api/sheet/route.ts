@@ -6,7 +6,7 @@ import { AppError, getRepo } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await requireRole(["admin", "fc"]);
+    const user = await requireRole(["admin", "fc", "mg"]);
     const { searchParams } = new URL(request.url);
     const dateParam = searchParams.get("date") ?? getBangkokToday();
 

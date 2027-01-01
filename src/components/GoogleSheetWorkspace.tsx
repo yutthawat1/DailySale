@@ -49,7 +49,12 @@ export function GoogleSheetWorkspace({
     () => initialData?.date ?? getBangkokToday(),
     [initialData?.date]
   );
-  const minDate = user.role === "fc" ? addDays(today, -29) : undefined;
+  const minDate =
+    user.role === "mg"
+      ? addDays(today, -6)
+      : user.role === "fc"
+        ? addDays(today, -29)
+        : undefined;
 
   const [date, setDate] = useState(initialData?.date ?? today);
   const [shiftFilter, setShiftFilter] = useState<ShiftType | "all">("total");
@@ -62,7 +67,7 @@ export function GoogleSheetWorkspace({
   const skipInitialFetch = useRef(Boolean(initialData));
 
   const loadSheet = useCallback(async (targetDate: string, forceRefresh = false) => {
-    const cacheKey = `sheet:${targetDate}`;
+    const cacheKey = `sheet:${user.role}:${targetDate}`;
     if (!forceRefresh) {
       const cached = getClientCache<SheetPayload>(cacheKey, 30_000);
       if (cached) {
@@ -91,14 +96,14 @@ export function GoogleSheetWorkspace({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user.role]);
 
   useEffect(() => {
     if (initialData) {
-      setClientCache(`sheet:${initialData.date}`, initialData);
+      setClientCache(`sheet:${user.role}:${initialData.date}`, initialData);
     }
     const yesterday = addDays(today, -1);
-    const cacheKey = `sheet:${yesterday}`;
+    const cacheKey = `sheet:${user.role}:${yesterday}`;
     if (getClientCache<SheetPayload>(cacheKey, 30_000)) return;
     const timer = window.setTimeout(() => {
       fetch(`/api/sheet?date=${encodeURIComponent(yesterday)}`, {
@@ -111,7 +116,7 @@ export function GoogleSheetWorkspace({
         .catch(() => {});
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [initialData, today]);
+  }, [initialData, today, user.role]);
 
   useEffect(() => {
     if (skipInitialFetch.current) {
@@ -232,9 +237,11 @@ export function GoogleSheetWorkspace({
               </h1>
               <p className="text-xs text-slate-500">
                 เรียงคอลัมน์ตามเลขสาขาจากน้อยไปมาก ·{" "}
-                {user.role === "fc"
-                  ? "สิทธิ FC ดูย้อนหลังได้ 1 เดือน (30 วัน)"
-                  : "สิทธิ Admin ดูย้อนหลังได้ไม่จำกัด"}
+                {user.role === "mg"
+                  ? "สิทธิ MG ดูย้อนหลังได้ 7 วัน (1 สัปดาห์)"
+                  : user.role === "fc"
+                    ? "สิทธิ FC ดูย้อนหลังได้ 1 เดือน (30 วัน)"
+                    : "สิทธิ Admin ดูย้อนหลังได้ไม่จำกัด"}
               </p>
             </div>
           </div>
@@ -299,7 +306,9 @@ export function GoogleSheetWorkspace({
         {data && (
           <div className="pt-3 border-t border-slate-100">
             <div className="text-[11px] font-semibold text-slate-500 mb-2">
-              เลือกวันที่ย้อนหลัง (1 เดือนล่าสุด):
+              {user.role === "mg"
+                ? "เลือกวันที่ย้อนหลัง (7 วันล่าสุด):"
+                : "เลือกวันที่ย้อนหลัง (1 เดือนล่าสุด):"}
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               {data.availableDates.map((d) => (

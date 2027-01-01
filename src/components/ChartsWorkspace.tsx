@@ -27,6 +27,7 @@ import {
   addDays,
   formatThaiDateFull,
   getBangkokToday,
+  maxHistoryDaysForRole,
   sumNullable,
 } from "@/lib/constants";
 import { getClientCache, setClientCache } from "@/lib/client-cache";
@@ -50,12 +51,12 @@ interface ChartsWorkspaceProps {
 
 export function ChartsWorkspace({ user, initialData }: ChartsWorkspaceProps) {
   const today = useMemo(() => initialData?.endDate ?? getBangkokToday(), [initialData?.endDate]);
-  const maxDays = user.role === "user" ? 7 : user.role === "fc" ? 30 : null;
+  const maxDays = maxHistoryDaysForRole(user.role);
   const minDate = maxDays ? addDays(today, -(maxDays - 1)) : undefined;
 
   const [date, setDate] = useState(initialData?.date ?? today);
   const [days, setDays] = useState<number>(
-    initialData?.effectiveDays ?? (user.role === "user" ? 7 : 30)
+    initialData?.effectiveDays ?? (maxDays === 7 ? 7 : 30)
   );
   const [selectedRowId, setSelectedRowId] = useState(
     initialData?.selectedRow.id ?? "fixed_sales"
@@ -229,9 +230,11 @@ export function ChartsWorkspace({ user, initialData }: ChartsWorkspaceProps) {
             <span className="font-medium text-emerald-700">
               {user.role === "user"
                 ? "สิทธิผู้ใช้ปกติ: ดูย้อนหลังได้สูงสุด 1 สัปดาห์ (7 วัน)"
-                : user.role === "fc"
-                  ? "สิทธิ FC: ดูย้อนหลังได้สูงสุด 1 เดือน (30 วัน)"
-                  : "สิทธิ Admin: ดูข้อมูลย้อนหลังได้ไม่จำกัด"}
+                : user.role === "mg"
+                  ? "สิทธิ MG: ดูย้อนหลังได้สูงสุด 1 สัปดาห์ (7 วัน)"
+                  : user.role === "fc"
+                    ? "สิทธิ FC: ดูย้อนหลังได้สูงสุด 1 เดือน (30 วัน)"
+                    : "สิทธิ Admin: ดูข้อมูลย้อนหลังได้ไม่จำกัด"}
             </span>
           </p>
         </div>
@@ -264,7 +267,7 @@ export function ChartsWorkspace({ user, initialData }: ChartsWorkspaceProps) {
             >
               7 วัน (1 สัปดาห์)
             </button>
-            {user.role !== "user" && (
+            {user.role !== "user" && user.role !== "mg" && (
               <button
                 type="button"
                 onClick={() => setDays(30)}
