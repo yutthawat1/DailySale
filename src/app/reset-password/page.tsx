@@ -13,6 +13,7 @@ import {
   Mail,
 } from "lucide-react";
 import { AppLogo } from "@/components/AppLogo";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 interface RecoveryTokens {
   access_token?: string;
@@ -159,7 +160,10 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-[#f6f8f7] to-teal-50 flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-[#f6f8f7] to-teal-50 dark:from-slate-950 dark:via-slate-900 dark:to-emerald-950/70 flex items-center justify-center p-4 sm:p-6 relative">
+      <div className="fixed top-4 right-4 z-30">
+        <ThemeToggle compact />
+      </div>
       <div className="w-full max-w-md bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200 space-y-6">
         <div className="flex flex-col items-center text-center gap-3">
           <AppLogo size="lg" variant="light" />

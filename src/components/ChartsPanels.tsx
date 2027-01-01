@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -19,6 +19,7 @@ import {
   PackageSearch,
 } from "lucide-react";
 import { ALL_SHIFTS, SHIFT_LABELS } from "@/lib/constants";
+import { THEME_EVENT, getResolvedTheme } from "@/lib/theme";
 import type { ChartsPayload, ProductRow, ShiftType } from "@/lib/types";
 
 const BRANCH_COLORS = [
@@ -31,6 +32,19 @@ const BRANCH_COLORS = [
   "#4f46e5",
   "#ea580c",
 ];
+
+function useIsDark(): boolean {
+  const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    setIsDark(getResolvedTheme() === "dark");
+    const handler = () => setIsDark(getResolvedTheme() === "dark");
+    window.addEventListener(THEME_EVENT, handler);
+    return () => window.removeEventListener(THEME_EVENT, handler);
+  }, []);
+
+  return isDark;
+}
 
 interface ChartsPanelsProps {
   data: ChartsPayload | null;
@@ -67,6 +81,19 @@ export function ChartsPanels({
   trendChartData,
   productChartData,
 }: ChartsPanelsProps) {
+  const isDark = useIsDark();
+  const gridColor = isDark ? "#334155" : "#e2e8f0";
+  const tickColor = isDark ? "#cbd5e1" : "#475569";
+  const tooltipStyle = {
+    borderRadius: "12px",
+    borderColor: isDark ? "#334155" : "#e2e8f0",
+    backgroundColor: isDark ? "#1e293b" : "#ffffff",
+    color: isDark ? "#f1f5f9" : "#0f172a",
+    fontSize: "12px",
+  };
+  const labelStyle = { color: isDark ? "#e2e8f0" : "#0f172a" };
+  const legendStyle = { fontSize: "12px", color: tickColor };
+
   return (
     <>
       {/* 2 Primary Charts Side-by-Side on XL */}
@@ -90,13 +117,13 @@ export function ChartsPanels({
                 data={shiftChartData}
                 margin={{ top: 10, right: 16, left: 8, bottom: 8 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
                 <XAxis
                   dataKey="branch"
-                  tick={{ fontSize: 12, fill: "#475569" }}
+                  tick={{ fontSize: 12, fill: tickColor }}
                 />
                 <YAxis
-                  tick={{ fontSize: 12, fill: "#475569" }}
+                  tick={{ fontSize: 12, fill: tickColor }}
                   tickFormatter={(v) =>
                     typeof v === "number" ? v.toLocaleString("th-TH") : String(v)
                   }
@@ -106,13 +133,10 @@ export function ChartsPanels({
                     `${value.toLocaleString("th-TH")} บาท`,
                     "",
                   ]}
-                  contentStyle={{
-                    borderRadius: "12px",
-                    borderColor: "#e2e8f0",
-                    fontSize: "12px",
-                  }}
+                  contentStyle={tooltipStyle}
+                  labelStyle={labelStyle}
                 />
-                <Legend wrapperStyle={{ fontSize: "12px" }} />
+                <Legend wrapperStyle={legendStyle} />
                 <Bar dataKey="เช้า" fill="#f59e0b" radius={[6, 6, 0, 0]} isAnimationActive={false} />
                 <Bar dataKey="บ่าย" fill="#0ea5e9" radius={[6, 6, 0, 0]} isAnimationActive={false} />
                 <Bar dataKey="ดึก" fill="#4f46e5" radius={[6, 6, 0, 0]} isAnimationActive={false} />
@@ -165,13 +189,13 @@ export function ChartsPanels({
                   data={trendChartData}
                   margin={{ top: 10, right: 16, left: 8, bottom: 8 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: "#475569" }}
+                    tick={{ fontSize: 11, fill: tickColor }}
                   />
                   <YAxis
-                    tick={{ fontSize: 12, fill: "#475569" }}
+                    tick={{ fontSize: 12, fill: tickColor }}
                     tickFormatter={(v) =>
                       typeof v === "number"
                         ? v.toLocaleString("th-TH")
@@ -183,13 +207,10 @@ export function ChartsPanels({
                       `${value.toLocaleString("th-TH")} บาท`,
                       "",
                     ]}
-                    contentStyle={{
-                      borderRadius: "12px",
-                      borderColor: "#e2e8f0",
-                      fontSize: "12px",
-                    }}
+                    contentStyle={tooltipStyle}
+                    labelStyle={labelStyle}
                   />
-                  <Legend wrapperStyle={{ fontSize: "12px" }} />
+                  <Legend wrapperStyle={legendStyle} />
                   {(data?.branches ?? []).map((b, idx) => (
                     <Line
                       key={b.branch_code}
@@ -209,13 +230,13 @@ export function ChartsPanels({
                   data={trendChartData}
                   margin={{ top: 10, right: 16, left: 8, bottom: 8 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: "#475569" }}
+                    tick={{ fontSize: 11, fill: tickColor }}
                   />
                   <YAxis
-                    tick={{ fontSize: 12, fill: "#475569" }}
+                    tick={{ fontSize: 12, fill: tickColor }}
                     tickFormatter={(v) =>
                       typeof v === "number"
                         ? v.toLocaleString("th-TH")
@@ -227,13 +248,10 @@ export function ChartsPanels({
                       `${value.toLocaleString("th-TH")} บาท`,
                       "",
                     ]}
-                    contentStyle={{
-                      borderRadius: "12px",
-                      borderColor: "#e2e8f0",
-                      fontSize: "12px",
-                    }}
+                    contentStyle={tooltipStyle}
+                    labelStyle={labelStyle}
                   />
-                  <Legend wrapperStyle={{ fontSize: "12px" }} />
+                  <Legend wrapperStyle={legendStyle} />
                   {(data?.branches ?? []).map((b, idx) => (
                     <Bar
                       key={b.branch_code}
@@ -325,13 +343,13 @@ export function ChartsPanels({
               data={productChartData}
               margin={{ top: 10, right: 20, left: 10, bottom: 8 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
               <XAxis
                 dataKey="branch"
-                tick={{ fontSize: 12, fill: "#475569" }}
+                tick={{ fontSize: 12, fill: tickColor }}
               />
               <YAxis
-                tick={{ fontSize: 12, fill: "#475569" }}
+                tick={{ fontSize: 12, fill: tickColor }}
                 tickFormatter={(v) =>
                   typeof v === "number" ? v.toLocaleString("th-TH") : String(v)
                 }
@@ -341,11 +359,8 @@ export function ChartsPanels({
                   `${value.toLocaleString("th-TH")} ${activeUnit}`,
                   activeRow?.name ?? "",
                 ]}
-                contentStyle={{
-                  borderRadius: "12px",
-                  borderColor: "#e2e8f0",
-                  fontSize: "12px",
-                }}
+                contentStyle={tooltipStyle}
+                labelStyle={labelStyle}
               />
               <Bar
                 dataKey="value"

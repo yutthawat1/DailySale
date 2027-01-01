@@ -16,6 +16,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { AppLogo } from "@/components/AppLogo";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { SIGNUP_POSITIONS } from "@/lib/constants";
 import type { Branch, SignupPosition } from "@/lib/types";
 
@@ -216,7 +217,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-[#f6f8f7] to-teal-50 flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-[#f6f8f7] to-teal-50 dark:from-slate-950 dark:via-slate-900 dark:to-emerald-950/70 flex items-center justify-center p-4 sm:p-6 relative">
+      <div className="fixed top-4 right-4 z-30">
+        <ThemeToggle compact />
+      </div>
       <div className="w-full max-w-5xl grid lg:grid-cols-12 gap-6 items-stretch">
         {/* Left Branding Panel */}
         <div className="lg:col-span-5 bg-emerald-700 text-white rounded-3xl p-8 flex flex-col justify-between shadow-lg relative overflow-hidden">

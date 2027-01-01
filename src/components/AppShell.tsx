@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { AppLogo } from "@/components/AppLogo";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import type { UserProfile } from "@/lib/types";
 import { roleLabel } from "@/lib/constants";
 
@@ -137,6 +138,8 @@ export function AppShell({ user, isDemoMode, children }: AppShellProps) {
               </div>
             </div>
 
+            <ThemeToggle compact />
+
             <button
               onClick={handleLogout}
               disabled={loggingOut}
@@ -147,13 +150,16 @@ export function AppShell({ user, isDemoMode, children }: AppShellProps) {
             </button>
           </div>
 
-          <button
-            onClick={() => setMobileOpen((v) => !v)}
-            className="md:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
-            aria-label="Toggle menu"
-          >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+          <div className="md:hidden flex items-center gap-1.5">
+            <ThemeToggle compact />
+            <button
+              onClick={() => setMobileOpen((v) => !v)}
+              className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+              aria-label="Toggle menu"
+            >
+              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
         </div>
 
         {mobileOpen && (
